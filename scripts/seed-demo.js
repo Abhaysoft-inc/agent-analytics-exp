@@ -62,6 +62,20 @@ const BOT_TRAFFIC = [
   ['claude-agent', 0.5, 5, `${UA.chrome} Claude-Agent/1.0`, '160.79.107.', 'none', 'agent'],
 ];
 
+// Live fetches come in bursts: one person's question makes an assistant read a few related pages
+// within seconds. Each set below is one kind of question; some answers get clicked.
+const QUESTION_BOTS = { 'chatgpt-user': 'chatgpt', 'claude-user': 'claude', 'perplexity-user': 'perplexity' };
+const QUESTION_SETS = [
+  ['/products/trail-runner-2', '/products/road-glide', '/blog/trail-vs-road'],
+  ['/blog/how-to-choose-running-shoes', '/products/trail-runner-2'],
+  ['/blog/marathon-training-plan', '/blog/injury-prevention'],
+  ['/products/carbon-plate-pro', '/blog/carbon-plates-explained'],
+  ['/products/merino-socks', '/blog/best-running-socks'],
+  ['/docs/returns', '/docs/shipping'],
+  ['/products/storm-shell-jacket'],
+  ['/pricing', '/products/ultra-light-vest', '/products/race-belt'],
+];
+
 const SPOOFS = [
   ['gptbot', 3, BOT_TRAFFIC[0][3], ['203.0.113.17', '203.0.113.88', '198.51.100.23'], 'AS64500'],
   ['googlebot', 5, BOT_TRAFFIC[7][3], ['198.51.100.140', '198.51.100.141', '192.0.2.55'], 'AS64501'],
@@ -101,6 +115,7 @@ async function main() {
       const bot = BOTS_BY_ID.get(id);
       const n = poisson((a + (b - a) * progress) * weekly);
       for (let i = 0; i < n; i++) {
+        if (QUESTION_BOTS[id]) break; // generated as question bursts below
         const ts = at(dayStart);
         // After the block, crawlers that honour robots.txt mostly stop and only re-read robots.txt.
         const obeys = bot.robots === 'yes';
@@ -120,6 +135,33 @@ async function main() {
           robots_allowed: policyOn && bot.robotsToken ? (isAllowed(robots, bot.robotsToken, path.split('?')[0]) ? 1 : 0) : null,
           method: bot.purpose === 'agent' && path === '/checkout' && rnd() < 0.4 ? 'POST' : 'GET',
         }));
+      }
+    }
+
+    // Questions: bursts of live fetches, and sometimes a click on a cited page minutes later
+    for (const [id, a, b, ua, prefix] of BOT_TRAFFIC.filter((r) => QUESTION_BOTS[r[0]])) {
+      const bot = BOTS_BY_ID.get(id);
+      for (let q = 0, n = poisson(((a + (b - a) * progress) * weekly) / 2.2); q < n; q++) {
+        const set = pick(QUESTION_SETS);
+        const pages = set.filter((_, i) => i === 0 || rnd() < 0.85);
+        let ts = at(dayStart);
+        const ip = prefix + (1 + Math.floor(rnd() * 250));
+        for (const path of pages) {
+          rows.push(base({
+            ts, path, ua, ip, kind: 'ai', bot_id: id, bot_name: bot.name, company: bot.company, purpose: bot.purpose,
+            verification: 'verified', method_used: 'ip', accept_md: rnd() < 0.25 ? 1 : 0,
+            robots_allowed: policyOn && bot.robotsToken ? 1 : null,
+          }));
+          ts += 600 + Math.floor(rnd() * 6000);
+        }
+        if (rnd() < 0.3) {
+          const src = QUESTION_BOTS[id];
+          rows.push(base({
+            ts: ts + 60_000 + Math.floor(rnd() * 20 * 60_000), path: src === 'chatgpt' ? `${pick(pages)}?utm_source=chatgpt.com` : pick(pages),
+            ua: pick([UA.iphone, UA.mac, UA.chrome, UA.safari]), ip: '198.18.' + Math.floor(rnd() * 255) + '.' + Math.floor(rnd() * 255),
+            referrer: src === 'chatgpt' ? '' : { claude: 'https://claude.ai/', perplexity: 'https://www.perplexity.ai/' }[src], referral: src,
+          }));
+        }
       }
     }
 

@@ -301,9 +301,48 @@ export class Db {
       `SELECT bot_id, bot_name, company, purpose, COUNT(*) AS n,
         SUM(verification = 'verified' AND undeclared = 0) AS verified, SUM(verification = 'spoofed') AS spoofed,
         SUM(verification = 'unverifiable') AS unverifiable, SUM(robots_allowed = 0) AS violations,
-        SUM(accept_md) AS markdown, MAX(ts) AS last
+        SUM(accept_md) AS markdown, COUNT(DISTINCT page) AS pages, MIN(ts) AS first, MAX(ts) AS last
        FROM hits WHERE site_id = ? AND ts >= ? AND ts < ? AND kind = 'ai' GROUP BY bot_id ORDER BY n DESC`,
       [siteId, from, to],
+    );
+  }
+
+  /** AI visitors grouped by bot and ID-check result, most recent first: the visitor register. */
+  register(siteId, from, to, limit = 200) {
+    return this.store.all(
+      `SELECT bot_id, bot_name, company, purpose, verification, MAX(undeclared) AS undeclared, MAX(method_used) AS method_used,
+        MAX(note) AS note, COUNT(*) AS n, COUNT(DISTINCT page) AS pages, MIN(ts) AS first, MAX(ts) AS last
+       FROM hits WHERE site_id = ? AND ts >= ? AND ts < ? AND kind = 'ai'
+       GROUP BY bot_id, verification ORDER BY last DESC LIMIT ?`,
+      [siteId, from, to, limit],
+    );
+  }
+
+  /** Live fetches made for a person's question (spoofed ones left out), newest first. */
+  userFetches(siteId, from, to, limit = 5000) {
+    return this.store.all(
+      `SELECT ts, bot_id, bot_name, company, page, verification FROM hits
+       WHERE site_id = ? AND ts >= ? AND ts < ? AND kind = 'ai' AND purpose = 'user-fetch' AND verification <> 'spoofed'
+       ORDER BY ts DESC LIMIT ?`,
+      [siteId, from, to, limit],
+    );
+  }
+
+  /** Visits referred by an AI assistant, newest first. */
+  referralClicks(siteId, from, to, limit = 5000) {
+    return this.store.all(
+      `SELECT ts, referral, page FROM hits WHERE site_id = ? AND ts >= ? AND ts < ? AND kind = 'human' AND referral <> ''
+       ORDER BY ts DESC LIMIT ?`,
+      [siteId, from, to, limit],
+    );
+  }
+
+  /** One bot's requests, newest first. */
+  botHits(siteId, botId, from, to, limit = 3000) {
+    return this.store.all(
+      `SELECT ts, page, path, method, status, verification, robots_allowed, ip FROM hits
+       WHERE site_id = ? AND bot_id = ? AND ts >= ? AND ts < ? ORDER BY ts DESC LIMIT ?`,
+      [siteId, botId, from, to, limit],
     );
   }
 

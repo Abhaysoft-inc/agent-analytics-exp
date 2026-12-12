@@ -16,9 +16,7 @@ function h(tag, attrs = {}, ...kids) {
         if (prop.startsWith('--')) el.style.setProperty(prop, val);
         else el.style[prop] = val;
       }
-    }
-    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'html') el.innerHTML = v; // only ever given static or escaped markup
+    } else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const kid of kids.flat(Infinity)) {
@@ -28,8 +26,45 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
-const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '0%');
+// One stroke icon set, drawn from static path data only.
+const ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a3 3 0 0 1 5.6 1c0 2-2.8 2.6-2.8 2.6M12 16.5h.01"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  hidden: '<path d="M9.9 4.2A10.7 10.7 0 0 1 12 4c7 0 10 8 10 8a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20"/>',
+  click: '<path d="M4 4l7 16 2.5-6.5L20 11z"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+};
+function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', 'icon');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = ICONS[name] || '';
+  return s;
+}
 
+const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '0%');
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const timeOnly = (ts) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayOnly = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const dateTime = (ts) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** "14:02" today, "Yesterday", or "3 Dec". */
+function when(ts) {
+  if (!ts) return '–';
+  const now = Date.now();
+  if (sameDay(ts, now)) return timeOnly(ts);
+  if (sameDay(ts, now - DAY)) return 'Yesterday';
+  return dayOnly(ts);
+}
 function timeAgo(ts) {
   if (!ts) return '–';
   const s = Math.round((Date.now() - ts) / 1000);
@@ -39,30 +74,31 @@ function timeAgo(ts) {
   if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
   return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
-const dateTime = (ts) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
 function duration(ms) {
   const s = Math.round(ms / 1000);
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  const d = Math.round(s / 8640) / 10;
+  return `${d} day${d === 1 ? '' : 's'}`;
 }
 
 function toast(msg) {
   const t = h('div', { class: 'toast', role: 'status' }, msg);
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2200);
+  setTimeout(() => t.remove(), 2400);
 }
-
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
     toast('Copied');
   } catch {
-    toast('Copy failed — select the text and copy it manually');
+    toast('Copy failed: select the text and copy it yourself');
   }
 }
-
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
 function shortUa(ua) {
   if (!ua) return '(no user agent)';
   const m = /(Edg|OPR|Chrome|Firefox|Safari|HeadlessChrome)\/([\d.]+)/.exec(ua);
@@ -74,71 +110,121 @@ function shortUa(ua) {
   return ua.slice(0, 60);
 }
 
-// ---------- vocab ----------
+// ---------- vocabulary ----------
 
 const SERIES = [
   { key: 'training', label: 'Training', color: '--s1' },
-  { key: 'search', label: 'Search', color: '--s2' },
-  { key: 'user-fetch', label: 'User fetch', color: '--s3' },
+  { key: 'search', label: 'Search index', color: '--s2' },
+  { key: 'user-fetch', label: 'Live fetch', color: '--s3' },
   { key: 'agent', label: 'Agent', color: '--s4' },
   { key: 'other', label: 'Other', color: '--s5' },
   { key: 'undeclared', label: 'Undeclared', color: '--s6' },
 ];
 const PURPOSE = Object.fromEntries(SERIES.map((s) => [s.key, s]));
+const STAMP = { training: 'Training', search: 'Search index', 'user-fetch': 'User question', agent: 'Acting for user', other: 'Other', undeclared: 'Undeclared' };
 const PURPOSE_DESC = {
   training: 'Crawlers collecting pages to train models (GPTBot, ClaudeBot, CCBot, Google-Extended…)',
   search: 'Indexers behind AI search answers and citations (OAI-SearchBot, Claude-SearchBot, PerplexityBot…)',
-  'user-fetch': 'Fetches made live because a person asked an assistant about a page (ChatGPT-User, Claude-User…)',
-  agent: 'Browsers acting for a user, clicking and filling forms (ChatGPT agent, Google-Agent…)',
+  'user-fetch': 'Fetches made live because a person asked an assistant something (ChatGPT-User, Claude-User…)',
+  agent: 'Browsers acting for a person, clicking and filling forms (ChatGPT agent, Google-Agent…)',
   other: 'Other AI-company crawlers (GoogleOther, OAI-AdsBot, Vertex AI…)',
 };
-const VERIF = {
-  verified: { cls: 'good', label: 'Verified' },
-  unverifiable: { cls: 'warning', label: 'Unverifiable' },
-  spoofed: { cls: 'critical', label: 'Spoofed' },
-  none: { cls: 'neutral', label: '—' },
-};
+const METHOD = { ip: 'IP list', rdns: 'Reverse DNS', signature: 'Signature' };
 const VERDICT = {
-  agent: { cls: 'serious', label: 'Likely agent' },
-  suspicious: { cls: 'warning', label: 'Suspicious' },
-  human: { cls: 'good', label: 'Human' },
-  passive: { cls: 'neutral', label: 'No interaction' },
+  agent: { cls: 'serious', icon: 'alert', label: 'Likely agent' },
+  suspicious: { cls: 'warning', icon: 'help', label: 'Suspicious' },
+  human: { cls: 'good', icon: 'check', label: 'Human' },
+  passive: { cls: 'neutral', icon: null, label: 'No interaction' },
 };
-const METHOD = { ip: 'IP range', rdns: 'Reverse DNS', signature: 'Web Bot Auth signature' };
 
-const purposeCell = (p) => {
-  const s = PURPOSE[p] || { label: p || '—', color: '--axis' };
-  return h('span', { class: 'row-flex', style: { gap: '6px', flexWrap: 'nowrap' } }, h('i', { style: { width: '8px', height: '8px', borderRadius: '2px', background: `var(${s.color})`, display: 'inline-block' } }), s.label);
-};
-const statusPill = (map, key, extra) => {
-  const s = map[key] || map.none || { cls: 'neutral', label: key };
-  return h('span', { class: `status ${s.cls}`, title: extra || '' }, s.label);
-};
+/** The purpose-of-visit stamp. */
+const stamp = (purpose, undeclared) => h('span', { class: 'stamp', title: PURPOSE_DESC[purpose] || '' }, undeclared ? STAMP.undeclared : STAMP[purpose] || purpose || 'Unknown');
+
+/** The ID check: what verifying the visitor's claim found. */
+function idCheck(verification, method, undeclared) {
+  if (undeclared) return h('span', { class: 'idcheck critical', title: 'From an AI company’s published IPs, but the user agent claims to be a browser' }, icon('hidden'), 'Hidden bot');
+  if (verification === 'verified') return h('span', { class: 'idcheck good', title: 'Checked against the vendor’s published list' }, icon('check'), 'Verified', method && METHOD[method] ? h('small', {}, METHOD[method]) : null);
+  if (verification === 'spoofed') return h('span', { class: 'idcheck critical', title: 'Claims to be this bot, but comes from an address its vendor does not use' }, icon('x'), 'Spoofed');
+  if (verification === 'unverifiable') return h('span', { class: 'idcheck warning', title: 'The vendor publishes no way to check this bot' }, icon('help'), 'No check', h('small', {}, 'published'));
+  return h('span', { class: 'idcheck neutral' }, '–');
+}
+const pill = (cls, iconName, ...text) => h('span', { class: `pill ${cls}` }, iconName ? icon(iconName) : null, ...text);
+const swatch = (p) => h('i', { class: 'swatch', style: { '--c': `var(${(PURPOSE[p] || { color: '--axis' }).color})` } });
+
+/** Pages read in order, as stops on a route. */
+function route(stops, { limit = 10 } = {}) {
+  const el = h('div', { class: 'route' });
+  const draw = (all) => {
+    el.replaceChildren();
+    const shown = all ? stops : stops.slice(0, limit);
+    shown.forEach((s, i) => {
+      if (i) el.append(h('span', { class: 'hop', 'aria-hidden': 'true' }));
+      const st = typeof s === 'string' ? { page: s } : s;
+      el.append(h('span', { class: `stop ${st.cls || ''}`, title: st.title || st.page }, st.icon ? icon(st.icon) : null, st.page));
+    });
+    if (!all && stops.length > limit) {
+      el.append(h('button', { class: 'btn ghost small more', onclick: () => draw(true) }, `+${stops.length - limit} more`));
+    }
+  };
+  draw(false);
+  return el;
+}
 
 // ---------- state & API ----------
 
-const TABS = [
-  ['overview', 'Overview'],
-  ['bots', 'Bots'],
-  ['spoofs', 'Spoofs & stealth'],
-  ['pages', 'Pages'],
-  ['referrals', 'AI referrals'],
-  ['sessions', 'Agent sessions'],
-  ['robots', 'robots.txt'],
-  ['setup', 'Setup'],
+const NAV = [
+  { group: 'AI visibility', items: [
+    ['overview', 'Overview'],
+    ['questions', 'Questions', (d) => d.visibility.totals.questions],
+    ['citations', 'Citations', (d) => d.visibility.totals.matched],
+    ['referrals', 'AI referrals', (d) => d.totals.referrals],
+  ] },
+  { group: 'Visitors', items: [
+    ['register', 'Register', (d) => d.bots.length],
+    ['journeys', 'Journeys'],
+    ['impostors', 'Impostors', (d) => d.totals.spoofed + d.totals.undeclared, true],
+    ['sessions', 'Agent sessions', (d) => d.totals.agentSessions],
+  ] },
+  { group: 'Site', items: [
+    ['pages', 'Pages'],
+    ['robots', 'robots.txt'],
+    ['setup', 'Setup'],
+  ] },
 ];
+const TITLES = {
+  overview: ['At the desk', (d) => `Who from AI came to ${d.site.domain || d.site.name}, ${rangeText()}`],
+  questions: ['Likely questions', () => `What people asked assistants that sent them to your pages, ${rangeText()}`],
+  citations: ['Citations', () => `Pages that were cited in an answer and then clicked, ${rangeText()}`],
+  referrals: ['AI referrals', () => `People who clicked through from an AI assistant, ${rangeText()}`],
+  register: ['Visitor register', () => `Every AI visitor, its purpose and whether its ID checked out, ${rangeText()}`],
+  journeys: ['Journeys', () => `What a bot did on your site, visit by visit, ${rangeText()}`],
+  impostors: ['Impostors', () => `Fake bot claims and AI traffic hiding behind a browser, ${rangeText()}`],
+  sessions: ['Agent sessions', () => `Browser sessions scored for agent behaviour, ${rangeText()}`],
+  pages: ['Pages', () => `What AI systems read on your site, ${rangeText()}`],
+  robots: ['robots.txt', () => 'Choose which AI systems may crawl. Saved rules are what compliance is checked against.'],
+  setup: ['Setup', () => 'Connect a site, install a collector and manage the bot lists.'],
+};
+const rangeText = () => `last ${state.days} days`;
 
 const state = {
   sites: [],
-  siteId: localStorage.getItem('aa_site') || '',
+  siteId: new URLSearchParams(location.search).get('site') || localStorage.getItem('aa_site') || '',
   days: Number(localStorage.getItem('aa_days')) || 30,
-  tab: (location.hash || '#overview').slice(1),
+  view: 'overview',
+  arg: '',
   data: null,
   registry: null,
   token: localStorage.getItem('aa_token') || '',
+  cache: new Map(),
   sessionFilter: '',
   hitFilter: { kind: 'ai', verification: '', bot: '' },
+  questionsTab: 'recent',
 };
+function readHash() {
+  const [view, ...rest] = location.hash.slice(1).split('/');
+  state.view = TITLES[view] ? view : 'overview';
+  state.arg = rest.length ? decodeURIComponent(rest.join('/')) : '';
+}
 
 class AuthError extends Error {}
 
@@ -151,7 +237,7 @@ async function api(path, opts = {}) {
   }
   const res = await fetch(path, { ...opts, headers });
   if (res.status === 401) {
-    showLogin();
+    showLogin(state.token ? 'That token was not accepted.' : '');
     throw new AuthError('auth');
   }
   if (!res.ok) {
@@ -163,18 +249,30 @@ async function api(path, opts = {}) {
   }
   return res.status === 204 ? null : res.json();
 }
-
+/** GET once per site and range; cleared whenever the dashboard reloads. */
+function cached(path) {
+  const key = `${path}|${state.siteId}|${state.days}`;
+  if (!state.cache.has(key)) {
+    const p = api(`${path}${path.includes('?') ? '&' : '?'}site=${state.siteId}&days=${state.days}`);
+    p.catch(() => state.cache.delete(key));
+    state.cache.set(key, p);
+  }
+  return state.cache.get(key);
+}
 const site = () => state.sites.find((s) => s.id === state.siteId);
 
 // ---------- shell ----------
 
 function showLogin(error) {
-  $('#top').hidden = true;
-  const input = h('input', { type: 'password', placeholder: 'Admin token', autocomplete: 'current-password', style: { width: '100%' } });
+  $('#side').hidden = true;
+  $('#topbar').hidden = true;
+  $('#app').classList.add('bare');
+  $('#app').style.gridTemplateColumns = '1fr';
+  const input = h('input', { type: 'password', placeholder: 'Admin token', autocomplete: 'current-password', 'aria-label': 'Admin token' });
   const form = h(
     'form',
     {
-      class: 'card login',
+      class: 'panel login',
       onsubmit: (e) => {
         e.preventDefault();
         state.token = input.value.trim();
@@ -182,124 +280,145 @@ function showLogin(error) {
         init();
       },
     },
-    h('h2', {}, 'Sign in to Agent Analytics'),
-    h('p', { class: 'sub' }, 'This server is protected by ADMIN_TOKEN. Enter it to open the dashboard.'),
-    error ? h('p', { class: 'muted' }, error) : null,
-    h('div', { class: 'field' }, input),
+    h('div', { class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }), 'Agent Analytics'),
+    h('h1', {}, 'Sign in'),
+    h('p', { class: 'muted' }, 'Enter the ADMIN_TOKEN this server was deployed with.'),
+    h('div', { class: 'field' }, input, error ? h('p', { class: 'error' }, error) : null),
     h('button', { class: 'btn primary', type: 'submit' }, 'Open dashboard'),
   );
-  $('#view').replaceChildren(form);
+  $('#view').replaceChildren(h('div', { class: 'login-wrap' }, form));
   input.focus();
 }
 
 function renderShell() {
-  $('#top').hidden = false;
-  const sel = $('#site');
-  sel.replaceChildren(...state.sites.map((s) => h('option', { value: s.id, selected: s.id === state.siteId }, s.name + (s.domain ? ` — ${s.domain}` : ''))));
-  $('#demo-badge').hidden = !site()?.demo;
-  for (const b of document.querySelectorAll('#range button')) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === state.days));
-  const t = state.data?.totals;
-  $('#tabs').replaceChildren(
-    ...TABS.map(([id, label]) => {
-      const flagged = id === 'spoofs' && t ? t.spoofed + t.undeclared : 0;
-      return h(
-        'button',
-        { 'aria-current': state.tab === id ? 'page' : null, onclick: () => (location.hash = id) },
-        label,
-        flagged ? h('span', { class: 'count', title: `${fmt(flagged)} flagged requests` }, compact(flagged)) : null,
-      );
-    }),
+  $('#app').classList.remove('bare');
+  $('#app').style.gridTemplateColumns = '';
+  $('#side').hidden = false;
+  $('#topbar').hidden = false;
+  const d = state.data;
+  $('#nav').replaceChildren(
+    ...NAV.map((g) =>
+      h('div', {},
+        h('div', { class: 'nav-group' }, g.group),
+        g.items.map(([id, label, count, alert]) => {
+          const n = d && count ? count(d) : 0;
+          return h('a', { class: 'nav-link', href: `#${id}`, 'aria-current': state.view === id ? 'page' : null },
+            label, n ? h('span', { class: `nav-count${alert ? ' alert' : ''}`, title: `${fmt(n)} in this period` }, compact(n)) : null);
+        }),
+      ),
+    ),
   );
+  const sel = $('#site');
+  sel.replaceChildren(...state.sites.map((s) => h('option', { value: s.id, selected: s.id === state.siteId }, s.domain || s.name)));
+  sel.hidden = !state.sites.length;
+  $('#range').value = String(state.days);
+  const [title, lead] = TITLES[state.view];
+  $('#title').textContent = title;
+  $('#lead').textContent = d ? lead(d) : '';
+  document.title = `${title} · Agent Analytics`;
+  $('#storage').textContent = d ? `Updated ${timeOnly(Date.now())}` : '';
+  $('#storage').title = d ? `Data stored in ${d.storage}` : '';
+  const dark = document.documentElement.dataset.theme === 'dark';
+  $('#theme-icon').innerHTML = dark ? ICONS.sun : ICONS.moon;
+  $('#theme').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
 }
 
 async function load() {
   if (!state.siteId) return;
+  state.cache.clear();
   state.data = await api(`/api/dashboard?site=${state.siteId}&days=${state.days}`);
   render();
 }
 
 function render() {
   renderShell();
+  hideTip();
   const v = $('#view');
   v.replaceChildren();
   const d = state.data;
-  if (!d && state.tab !== 'setup') {
-    v.append(h('p', { class: 'empty' }, 'Loading…'));
+  if (!d && state.view !== 'setup') {
+    v.append(skeleton());
     return;
   }
-  const views = { overview: renderOverview, bots: renderBots, spoofs: renderSpoofs, pages: renderPages, referrals: renderReferrals, sessions: renderSessions, robots: renderRobots, setup: renderSetup };
-  (views[state.tab] || renderOverview)(v, d);
+  const views = { overview, questions, citations, referrals, register, journeys, impostors, sessions, pages, robots, setup };
+  const wrap = h('div', { class: 'stack' });
+  v.append(wrap);
+  views[state.view](wrap, d);
 }
 
-function head(title, lead) {
-  return h('div', { class: 'view-head' }, h('h1', {}, title), lead ? h('p', {}, lead) : null);
+function skeleton() {
+  return h('div', { class: 'stack', 'aria-busy': 'true', 'aria-label': 'Loading' },
+    h('div', { class: 'figs' }, [1, 2, 3, 4].map(() => h('div', { class: 'skeleton', style: { height: '108px' } }))),
+    h('div', { class: 'skeleton', style: { height: '320px' } }));
 }
 
-function card(title, sub, ...body) {
-  return h('section', { class: 'card' }, title ? h('h2', {}, title) : null, sub ? h('p', { class: 'sub' }, sub) : null, ...body);
+// ---------- building blocks ----------
+
+function panel({ title, sub, actions, cls } = {}, ...body) {
+  return h('section', { class: `panel ${cls || ''}` },
+    title || actions ? h('div', { class: 'panel-head' }, h('div', {}, title ? h('h2', {}, title) : null, sub ? h('p', { class: 'sub' }, sub) : null), actions || null) : null,
+    ...body);
 }
+const viewLink = (href, text) => h('a', { class: 'panel-link', href }, text, icon('right'));
 
 function table(columns, rows, { onRow, empty = 'Nothing in this period.', selected } = {}) {
   if (!rows.length) return h('p', { class: 'empty' }, empty);
-  return h(
-    'div',
-    { class: 'table-wrap' },
-    h(
-      'table',
-      {},
+  return h('div', { class: 'table-wrap' },
+    h('table', {},
       h('thead', {}, h('tr', {}, columns.map((c) => h('th', { class: c.num ? 'num' : '' }, c.label)))),
-      h(
-        'tbody',
-        {},
+      h('tbody', {},
         rows.map((r) =>
-          h(
-            'tr',
-            { class: [onRow ? 'clickable' : '', selected && selected(r) ? 'selected' : ''].join(' '), onclick: onRow ? () => onRow(r) : null },
-            columns.map((c) => {
-              const val = c.render ? c.render(r) : r[c.key];
-              return h('td', { class: c.num ? 'num' : c.muted ? 'muted' : '' }, c.num && typeof val === 'number' ? fmt(val) : val);
-            }),
-          ),
+          h('tr', {
+            class: [onRow ? 'clickable' : '', selected && selected(r) ? 'selected' : ''].join(' '),
+            onclick: onRow ? () => onRow(r) : null,
+            tabindex: onRow ? '0' : null,
+            onkeydown: onRow ? (e) => { if (e.key === 'Enter') onRow(r); } : null,
+          },
+          columns.map((c) => {
+            const val = c.render ? c.render(r) : r[c.key];
+            return h('td', { class: c.num ? 'num' : c.muted ? 'muted' : '' }, c.num && typeof val === 'number' ? fmt(val) : val);
+          })),
         ),
       ),
     ),
   );
 }
 
+/** Change against the previous period. good: which direction is good news ('up' or 'down'). */
 function delta(cur, prev, good) {
   const el = h('div', { class: 'delta' });
-  if (!prev && !cur) return el;
-  if (!prev) {
-    el.append(`new this period`);
-    return el;
-  }
+  if (!prev && !cur) return el.append('none in either period'), el;
+  if (!prev) return el.append('new this period'), el;
   const change = (cur - prev) / prev;
-  if (Math.abs(change) < 0.005) {
-    el.append(`no change vs previous ${state.days} days`);
-    return el;
-  }
+  if (Math.abs(change) < 0.005) return el.append(`same as the previous ${state.days} days`), el;
   const up = change > 0;
-  const cls = good ? (up === (good === 'up') ? (up ? 'up-good' : 'down-good') : up ? 'up-bad' : 'down-bad') : '';
-  el.append(h('span', { class: cls }, `${up ? '▲' : '▼'} ${Math.abs(Math.round(change * 100))}%`), ` vs previous ${state.days} days`);
+  const cls = good ? (up === (good === 'up') ? 'good' : 'bad') : '';
+  el.append(h('b', { class: cls }, icon(up ? 'up' : 'down'), `${Math.abs(Math.round(change * 100))}%`), `vs previous ${state.days} days`);
   return el;
 }
+const figure = (label, value, deltaEl, title, extra) =>
+  h('div', { class: 'fig', title: title || '' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, typeof value === 'number' ? fmt(value) : value, extra || null), deltaEl || null);
+const note = (kind, iconName, ...body) => h('div', { class: `note ${kind || ''}`, role: kind === 'warn' ? 'status' : null }, icon(iconName), h('div', {}, ...body));
 
-function tile(label, value, deltaEl, title) {
-  return h('div', { class: 'card tile', title: title || '' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, fmt(value)), deltaEl);
+function notices(v, d) {
+  if (d.site.demo) v.append(note('demo', 'info', h('b', {}, 'Sample data. '), 'This demo site holds generated traffic so you can explore. Add your own site in ', h('a', { href: '#setup' }, 'Setup'), '.'));
+  if (!d.totals.total && !d.totals.sessions) {
+    v.append(note('', 'info', h('b', {}, 'No traffic recorded yet. '), 'Install a collector from ', h('a', { href: '#setup' }, 'Setup'), ' (Vercel middleware, Cloudflare Worker, Express, Next.js) or upload an access log.'));
+  }
+  if (!d.registry.some((r) => r.loaded) && !d.site.demo) {
+    v.append(note('warn', 'alert', h('b', {}, 'Vendor IP lists are not loaded. '), 'Bots that rely on them (GPTBot, ClaudeBot, PerplexityBot…) show as unchecked until they are. Refresh them in ', h('a', { href: '#setup' }, 'Setup'), '.'));
+  }
 }
 
-function emptyState() {
-  return h(
-    'div',
-    { class: 'callout' },
-    h('b', {}, 'No traffic recorded for this site yet. '),
-    'Install a collector on the ',
-    h('a', { href: '#setup' }, 'Setup tab'),
-    ' (Cloudflare Worker, Express, Next.js, or upload an access log), or run ',
-    h('code', {}, 'npm run seed'),
-    ' to load a demo site.',
-  );
+function asyncBox(promise, draw) {
+  const box = h('div', {}, h('div', { class: 'skeleton', style: { height: '220px' } }));
+  promise.then((data) => box.replaceChildren(...[draw(data)].flat())).catch((e) => {
+    if (!(e instanceof AuthError)) box.replaceChildren(h('p', { class: 'empty' }, e.message));
+  });
+  return box;
 }
+
+const goJourney = (botId) => (location.hash = `journeys/${encodeURIComponent(botId)}`);
 
 // ---------- Overview ----------
 
@@ -323,162 +442,318 @@ function dailyBuckets(d) {
   return out;
 }
 
-function renderOverview(v, d) {
+function registerTable(rows, { limit } = {}) {
+  return table(
+    [
+      { label: 'Last seen', render: (r) => h('span', { class: 'nowrap' }, when(r.last)), muted: true },
+      { label: 'Visitor', render: (r) => h('div', {}, h('span', { class: 'strong' }, r.bot_name || r.bot_id), h('span', { class: 'sub-line' }, r.company || 'Unknown')) },
+      { label: 'Purpose of visit', render: (r) => stamp(r.purpose, r.undeclared) },
+      { label: 'ID check', render: (r) => idCheck(r.verification, r.method_used, r.undeclared) },
+      { label: 'Pages', key: 'pages', num: true },
+      { label: 'Requests', key: 'n', num: true },
+    ],
+    limit ? rows.slice(0, limit) : rows,
+    { onRow: (r) => goJourney(r.bot_id), empty: 'No AI visitors in this period.' },
+  );
+}
+
+function questionItem(q) {
+  return h('div', { class: 'q-item' },
+    h('div', { class: 'topic' }, q.topic, q.keywords.length ? h('span', { class: 'muted', style: { fontWeight: 500 } }, ` · ${q.keywords.join(', ')}`) : null),
+    h('div', { class: 'meta' },
+      h('span', { class: 'who' }, q.assistant),
+      h('span', {}, `${q.pages.length} page${q.pages.length === 1 ? '' : 's'}`),
+      q.clicks ? pill('accent', 'click', `${q.clicks} click${q.clicks === 1 ? '' : 's'}`) : null,
+      h('span', {}, timeAgo(q.end))),
+  );
+}
+
+function overview(v, d) {
   const t = d.totals;
   const p = d.prev;
-  v.append(head('Overview', `${d.site.name}${d.site.domain ? ' · ' + d.site.domain : ''} · last ${d.range.days} days`));
-  if (d.site.demo) {
-    v.append(h('div', { class: 'callout warn' }, h('b', {}, 'Sample data. '), 'This demo site holds generated traffic so you can explore the dashboard. Add your own site on the ', h('a', { href: '#setup' }, 'Setup tab'), '.'));
-  }
-  if (!t.total && !t.sessions) v.append(emptyState());
-  const loaded = d.registry.filter((r) => r.loaded).length;
-  if (!loaded && !d.site.demo) {
-    v.append(
-      h('div', { class: 'callout warn' }, h('b', {}, 'Vendor IP lists are not loaded. '), 'Bots that rely on IP lists (GPTBot, ClaudeBot, PerplexityBot…) will show as unverifiable until they are. Refresh them on the ', h('a', { href: '#setup' }, 'Setup tab'), '.'),
-    );
-  }
+  const vis = d.visibility;
+  notices(v, d);
 
-  // Hero + verification
-  const claimed = t.verified + t.unverifiable + t.spoofed;
-  const verifCard = card(
-    'Can the AI bots be trusted?',
-    'Every request that names an AI bot is checked against the vendor’s published IP ranges, reverse DNS, or a signed Web Bot Auth header.',
-    segmentedBar([
-      { label: 'Verified', value: t.verified, color: '--good' },
-      { label: 'Unverifiable', value: t.unverifiable, color: '--warning', darkText: true },
-      { label: 'Spoofed', value: t.spoofed, color: '--critical' },
-    ]),
-    h(
-      'div',
-      { class: 'row-flex', style: { gap: '18px' } },
-      h('span', { class: 'status good' }, `Verified ${fmt(t.verified)}`),
-      h('span', { class: 'status warning', title: 'The vendor publishes no way to check (Meta, ByteDance, DeepSeek, xAI…)' }, `Unverifiable ${fmt(t.unverifiable)}`),
-      h('span', { class: 'status critical' }, `Spoofed ${fmt(t.spoofed)}`),
-      claimed ? h('span', { class: 'muted' }, `${pct(t.verified, claimed)} of ${fmt(claimed)} bot claims check out`) : null,
-    ),
-  );
-  v.append(
-    h(
-      'div',
-      { class: 'grid hero', style: { marginBottom: '16px' } },
-      h('section', { class: 'card' }, h('div', { class: 'label muted' }, 'AI requests'), h('div', { class: 'hero-num' }, fmt(t.ai)), h('div', { class: 'muted' }, `${pct(t.ai, t.total)} of ${fmt(t.total)} server requests`), delta(t.ai, p.ai)),
-      verifCard,
-    ),
-  );
+  v.append(h('div', { class: 'figs' },
+    figure('Live fetches for users', vis.totals.fetches, delta(vis.totals.fetches, vis.prev.fetches, 'up'), 'Requests an assistant made while answering someone: ChatGPT-User, Claude-User, Perplexity-User and others'),
+    figure('Likely questions', vis.totals.questions, delta(vis.totals.questions, vis.prev.questions, 'up'), 'Bursts of live fetches by one assistant: each one is a person’s question'),
+    figure('Clicks from AI assistants', t.referrals, delta(t.referrals, p.referrals, 'up'), 'People who clicked a link in ChatGPT, Perplexity, Claude, Gemini, Copilot…'),
+    figure('Impostors', t.spoofed + t.undeclared, delta(t.spoofed + t.undeclared, p.spoofed + p.undeclared, 'down'), 'Requests faking a known bot, plus AI-company traffic posing as a browser'),
+  ));
 
-  v.append(
-    h(
-      'div',
-      { class: 'grid tiles', style: { marginBottom: '16px' } },
-      tile('Spoofed bot claims', t.spoofed, delta(t.spoofed, p.spoofed, 'down'), 'Requests naming a known AI bot from an address its vendor does not use'),
-      tile('Undeclared AI requests', t.undeclared, delta(t.undeclared, p.undeclared, 'down'), 'Requests from an AI vendor’s published IPs that did not identify as a bot'),
-      tile('robots.txt violations', t.violations, delta(t.violations, p.violations, 'down'), 'Requests to paths your saved robots.txt disallows for that bot'),
-      tile('AI referral visits', t.referrals, delta(t.referrals, p.referrals, 'up'), 'People who clicked through from ChatGPT, Perplexity, Claude, Gemini, Copilot…'),
-      tile('Likely agent sessions', t.agentSessions, delta(t.agentSessions, p.agentSessions), 'Browser sessions the detection script scored as an AI agent'),
-      tile('Markdown requests', t.markdown, delta(t.markdown, p.markdown), 'AI requests that asked for text/markdown'),
-    ),
-  );
+  v.append(h('div', { class: 'grid split' },
+    panel({ title: 'Visitor register', sub: 'Every AI visitor, newest first. Select one to see its journey.', actions: viewLink('#register', 'Full register') }, registerTable(d.register, { limit: 8 })),
+    panel({ title: 'Likely questions', sub: 'Guessed from the pages an assistant read together.', actions: viewLink('#questions', 'All') },
+      vis.questions.length ? h('div', { class: 'q-list' }, vis.questions.slice(0, 5).map(questionItem))
+        : h('div', { class: 'empty-block' }, h('h3', {}, 'No live fetches yet'), h('p', {}, 'They appear when someone asks ChatGPT, Claude or Perplexity about something your pages answer.'))),
+  ));
 
-  // Daily stacked columns
+  v.append(purposeChart(d));
+
+  const companies = d.companies.slice(0, 8);
+  v.append(h('div', { class: 'grid two' },
+    panel({ title: 'Assistants', sub: 'Live fetches, likely questions and clicks per assistant.', actions: viewLink('#citations', 'Citations') },
+      table(
+        [
+          { label: 'Assistant', render: (a) => h('span', { class: 'strong' }, a.assistant) },
+          { label: 'Live fetches', key: 'fetches', num: true },
+          { label: 'Questions', key: 'questions', num: true },
+          { label: 'Clicks', key: 'clicks', num: true },
+        ],
+        vis.assistants.slice(0, 8),
+        { empty: 'No assistant activity in this period.' },
+      )),
+    panel({ title: 'AI requests by company', sub: 'Top 8 in this period. Hover a bar for the split.' },
+      companies.length
+        ? hbars(companies.map((c) => ({
+            label: c.company,
+            value: c.n,
+            tip: `<div class="t-title">${escapeHtml(c.company)}</div>${SERIES.filter((s) => c[s.key.replace('-', '_')]).map((s) => `<div class="t-row"><span><i style="--c:var(${s.color})"></i>${s.label}</span><span>${fmt(c[s.key.replace('-', '_')])}</span></div>`).join('')}${c.undeclared ? `<div class="t-row"><span><i style="--c:var(--s6)"></i>Undeclared</span><span>${fmt(c.undeclared)}</span></div>` : ''}`,
+          })), { color: '--s1' })
+        : h('p', { class: 'empty' }, 'No AI requests yet.')),
+  ));
+}
+
+function purposeChart(d) {
   const buckets = dailyBuckets(d);
-  const chartBox = h('div');
+  const box = h('div');
   let asTable = false;
-  const toggle = h('button', { class: 'btn small', onclick: () => { asTable = !asTable; draw(); } }, 'Table');
   const present = SERIES.filter((s) => d.daily.some((r) => r.purpose === s.key));
   const series = present.length ? present : SERIES.slice(0, 4);
+  const toggle = h('div', { class: 'seg', role: 'group', 'aria-label': 'Show as' },
+    ['Chart', 'Table'].map((label, i) => h('button', { type: 'button', 'aria-pressed': String(i === 0), onclick: (e) => {
+      asTable = i === 1;
+      for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      draw();
+    } }, label)));
   function draw() {
-    toggle.textContent = asTable ? 'Chart' : 'Table';
-    chartBox.replaceChildren();
-    if (asTable) chartBox.append(bucketTable(buckets, series));
+    box.replaceChildren();
+    if (asTable) box.append(bucketTable(buckets, series));
     else {
       const c = h('div');
-      chartBox.append(legend(series), c);
+      box.append(legend(series), c);
       requestAnimationFrame(() => stackedColumns(c, { buckets, series }));
     }
   }
-  v.append(
-    h(
-      'section',
-      { class: 'card', style: { marginBottom: '16px' } },
-      h('div', { class: 'card-head' }, h('div', {}, h('h2', {}, 'AI requests per day, by purpose'), h('p', { class: 'sub' }, 'Days in UTC. Hover a column for the breakdown.')), toggle),
-      chartBox,
-    ),
-  );
   draw();
+  return panel({ title: 'AI requests per day', sub: 'By purpose of visit. Days in UTC; hover a column for the breakdown.', actions: toggle }, box);
+}
 
-  // Companies + pages
-  const companies = d.companies.slice(0, 10);
-  const pages = d.pages.slice(0, 10);
-  v.append(
-    h(
-      'div',
-      { class: 'grid two' },
-      card(
-        'AI requests by company',
-        'Top 10 in this period.',
-        companies.length
-          ? hbars(
-              companies.map((c) => ({
-                label: c.company,
-                value: c.n,
-                tip: `<div class="t-title">${escapeHtml(c.company)}</div>${SERIES.filter((s) => c[s.key.replace('-', '_')]).map((s) => `<div class="t-row"><span><i style="--c:var(${s.color})"></i>${s.label}</span><span>${fmt(c[s.key.replace('-', '_')])}</span></div>`).join('')}${c.undeclared ? `<div class="t-row"><span>Undeclared</span><span>${fmt(c.undeclared)}</span></div>` : ''}`,
-              })),
-            )
-          : h('p', { class: 'empty' }, 'No AI requests yet.'),
+// ---------- Questions ----------
+
+function questions(v) {
+  v.append(note('', 'info', h('b', {}, 'Assistants never share the prompt. '),
+    'When someone asks ChatGPT, Claude or Perplexity something, the assistant fetches a few pages within seconds. Each burst below is one likely question, and its topic is guessed from the page URLs.'));
+  v.append(asyncBox(cached('/api/questions'), (data) => {
+    const qs = data.questions;
+    const withClick = qs.filter((q) => q.clicks > 0).length;
+    const avgPages = qs.length ? Math.round((qs.reduce((a, q) => a + q.pages.length, 0) / qs.length) * 10) / 10 : 0;
+    const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' },
+      [['recent', 'Recent'], ['topics', 'Recurring topics']].map(([id, label]) =>
+        h('button', { type: 'button', 'aria-pressed': String(state.questionsTab === id), onclick: () => { state.questionsTab = id; render(); } }, label)));
+    const body = state.questionsTab === 'topics'
+      ? table(
+          [
+            { label: 'Topic', render: (t) => h('div', {}, h('span', { class: 'strong' }, t.topic), t.keywords.length ? h('span', { class: 'sub-line' }, t.keywords.join(', ')) : null) },
+            { label: 'Pages read', render: (t) => route(t.pages, { limit: 4 }) },
+            { label: 'Asked via', render: (t) => Object.entries(t.assistants).map(([a, n]) => `${a} ${n}`).join(' · '), muted: true },
+            { label: 'Times', key: 'count', num: true },
+            { label: 'Clicks', key: 'clicks', num: true },
+            { label: 'Last', render: (t) => when(t.last), muted: true },
+          ],
+          data.topics,
+          { empty: 'No questions in this period.' },
+        )
+      : questionRows(qs);
+    return [
+      h('div', { class: 'figs' },
+        figure('Likely questions', data.totals.questions),
+        figure('Live fetches', data.totals.fetches),
+        figure('Questions that led to a click', withClick, h('div', { class: 'delta' }, `${pct(withClick, qs.length)} of questions`)),
+        figure('Pages per question', avgPages)),
+      h('div', { style: { height: '18px' } }),
+      panel({ title: state.questionsTab === 'topics' ? 'Recurring topics' : 'Recent questions', sub: state.questionsTab === 'topics' ? 'The same set of pages read for different people.' : 'Newest first.', actions: tabs }, body),
+    ];
+  }));
+}
+
+function questionRows(qs) {
+  if (!qs.length) {
+    return h('div', { class: 'empty-block' }, h('h3', {}, 'No likely questions in this period'),
+      h('p', {}, 'They appear when an assistant fetches your pages live for someone. Check that your collector is installed, or widen the date range.'));
+  }
+  const list = h('div', { class: 'q-list' });
+  let shown = 0;
+  const more = h('button', { class: 'btn', type: 'button', onclick: () => draw(50) }, 'Show more');
+  function draw(n) {
+    for (const q of qs.slice(shown, shown + n)) {
+      list.append(h('div', { class: 'q-row' },
+        h('div', { class: 'when' }, h('b', {}, timeOnly(q.start)), dayOnly(q.start)),
+        h('div', { class: 'body' },
+          h('div', { class: 'topic strong', style: { fontSize: '14.5px' } }, q.topic, q.keywords.length ? h('span', { class: 'muted', style: { fontWeight: 500 } }, ` · ${q.keywords.join(', ')}`) : null),
+          route(q.pages),
+          h('div', { class: 'muted', style: { fontSize: '12.5px' } }, `${q.assistant} · ${q.bots.join(', ')} · ${q.fetches} request${q.fetches === 1 ? '' : 's'} over ${duration(q.end - q.start)}`)),
+        h('div', { class: 'right' }, idCheck(q.verification, 'ip'), q.clicks ? pill('accent', 'click', `${q.clicks} click${q.clicks === 1 ? '' : 's'}`) : null),
+      ));
+    }
+    shown += n;
+    more.hidden = shown >= qs.length;
+  }
+  draw(40);
+  return h('div', {}, list, h('div', { class: 'row-flex', style: { justifyContent: 'center', marginTop: '12px' } }, more));
+}
+
+// ---------- Citations ----------
+
+function citations(v) {
+  v.append(note('', 'info', h('b', {}, 'How citations are found. '),
+    'A citation click is a visit from an assistant to a page that the same assistant fetched in the hour before. The page was in its answer and the person followed the link. Clicks with no fetch before them usually came from the assistant’s search index.'));
+  v.append(asyncBox(cached('/api/citations'), (data) => {
+    const t = data.totals;
+    const cited = data.pages.filter((p) => p.matched > 0 || p.questions > 0);
+    return [
+      h('div', { class: 'figs' },
+        figure('Citation clicks', t.matched, null, 'Clicks matched to a live fetch of the same page'),
+        figure('All clicks from assistants', t.clicks),
+        figure('Clicks matched to a fetch', pct(t.matched, t.clicks)),
+        figure('Clicks per 100 questions', t.questions ? Math.round((t.matched / t.questions) * 1000) / 10 : 0, null, 'How often an answer that read your pages sent someone to you')),
+      h('div', { style: { height: '18px' } }),
+      h('div', { class: 'stack' },
+        panel({ title: 'By assistant' },
+          table(
+            [
+              { label: 'Assistant', render: (a) => h('span', { class: 'strong' }, a.assistant) },
+              { label: 'Live fetches', key: 'fetches', num: true },
+              { label: 'Questions', key: 'questions', num: true },
+              { label: 'Citation clicks', key: 'matched', num: true },
+              { label: 'All clicks', key: 'clicks', num: true },
+              { label: 'Clicks per 100 questions', render: (a) => (a.questions ? fmt(Math.round((a.matched / a.questions) * 1000) / 10) : '–'), num: true },
+            ],
+            data.assistants,
+            { empty: 'No assistant activity in this period.' },
+          )),
+        h('div', { class: 'grid two' },
+          panel({ title: 'Pages assistants read for questions', sub: 'Sorted by questions.' },
+            table(
+              [
+                { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+                { label: 'Questions', key: 'questions', num: true },
+                { label: 'Citation clicks', key: 'matched', num: true },
+                { label: 'All clicks', key: 'clicks', num: true },
+              ],
+              cited.slice(0, 25),
+              { empty: 'No pages read for questions yet.' },
+            )),
+          panel({ title: 'Recent citation clicks', sub: 'Newest first.' },
+            data.matches.length
+              ? h('div', { class: 'q-list' }, data.matches.slice(0, 12).map((m) =>
+                  h('div', { class: 'q-item' },
+                    h('div', { class: 'topic' }, h('span', { class: 'mono', style: { fontWeight: 500, fontSize: '13px' } }, m.page)),
+                    h('div', { class: 'meta' },
+                      h('span', { class: 'who' }, m.assistant),
+                      h('span', {}, `clicked ${duration(m.gapMs)} after the fetch`),
+                      m.topic ? h('span', {}, `· ${m.topic}`) : null,
+                      h('span', {}, `· ${dateTime(m.clickedAt)}`)))))
+              : h('div', { class: 'empty-block' }, h('h3', {}, 'No citation clicks yet'), h('p', {}, 'When someone clicks a link to your page in an answer, it shows here.'))),
+        ),
       ),
-      card('Most-crawled pages', 'Pages AI bots and agents requested most.', pages.length ? hbars(pages.map((p) => ({ label: p.page, value: p.n })), { color: '--s1' }) : h('p', { class: 'empty' }, 'No AI requests yet.')),
-    ),
-  );
+    ];
+  }));
 }
 
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-}
+// ---------- Referrals ----------
 
-// ---------- Bots ----------
-
-function renderBots(v, d) {
-  v.append(head('Bots', 'Every AI crawler, fetcher and agent seen in this period. Click a row to see its requests.'));
-  v.append(
-    card(
-      null,
-      null,
+function referrals(v, d) {
+  const r = d.referrals;
+  const ratio = d.companies.filter((c) => c.training + c.search + c.other > 0 || c.referrals > 0);
+  v.append(h('div', { class: 'figs three' },
+    figure('Clicks from AI assistants', d.totals.referrals, delta(d.totals.referrals, d.prev.referrals, 'up')),
+    figure('Assistants sending visits', r.bySource.length),
+    figure('Landing pages', new Set(r.landing.map((x) => x.page)).size)));
+  v.append(h('div', { class: 'grid two' },
+    panel({ title: 'Visits by assistant', sub: 'From the referrer or utm_source. ChatGPT Atlas strips the referrer, so some of its visits count as direct.' },
+      r.bySource.length ? hbars(r.bySource.map((s) => ({ label: s.name, value: s.n })), { color: '--s3' }) : h('p', { class: 'empty' }, 'No AI referral visits yet.')),
+    panel({ title: 'Crawls per referred visit', sub: 'Pages each company’s crawlers fetched for every person it sent. Lower is a better trade.' },
       table(
         [
-          { label: 'Bot', render: (r) => h('b', {}, r.bot_name || r.bot_id) },
-          { label: 'Company', key: 'company' },
-          { label: 'Purpose', render: (r) => purposeCell(r.bot_id.startsWith('undeclared:') ? 'undeclared' : r.purpose) },
-          { label: 'Requests', key: 'n', num: true },
-          { label: 'Verified', key: 'verified', num: true },
-          { label: 'Spoofed', key: 'spoofed', num: true },
-          { label: 'Unverifiable', key: 'unverifiable', num: true },
-          { label: 'robots.txt violations', key: 'violations', num: true },
-          { label: 'Markdown', key: 'markdown', num: true },
-          { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
+          { label: 'Company', render: (c) => h('span', { class: 'strong' }, c.company) },
+          { label: 'Crawls', render: (c) => c.training + c.search + c.other, num: true },
+          { label: 'Referred visits', key: 'referrals', num: true },
+          { label: 'Crawls per visit', render: (c) => (c.crawls_per_referral === null ? '–' : fmt(c.crawls_per_referral)), num: true },
         ],
-        d.bots,
-        {
-          onRow: (r) => {
-            state.hitFilter = { kind: 'ai', verification: '', bot: state.hitFilter.bot === r.bot_id ? '' : r.bot_id };
-            render();
-          },
-          selected: (r) => r.bot_id === state.hitFilter.bot,
-          empty: 'No AI bots seen in this period.',
+        ratio,
+        { empty: 'No data yet.' },
+      )),
+  ));
+  v.append(panel({ title: 'Landing pages', sub: 'Where AI-referred visitors arrive.' },
+    table(
+      [
+        { label: 'Page', render: (x) => h('span', { class: 'mono' }, x.page) },
+        { label: 'From', key: 'name' },
+        { label: 'Visits', key: 'n', num: true },
+      ],
+      r.landing,
+      { empty: 'No AI referral visits yet.' },
+    )));
+}
+
+// ---------- Register ----------
+
+function register(v, d) {
+  const t = d.totals;
+  const claimed = t.verified + t.unverifiable + t.spoofed;
+  v.append(h('div', { class: 'grid two' },
+    panel({ title: 'Can the bots be trusted?', sub: 'Every request naming an AI bot is checked against the vendor’s published IP ranges, reverse DNS or a signed Web Bot Auth header.' },
+      segmentedBar([
+        { label: 'Verified', value: t.verified, color: '--good' },
+        { label: 'No published check', value: t.unverifiable, color: '--warning' },
+        { label: 'Spoofed', value: t.spoofed, color: '--critical' },
+      ]),
+      h('div', { class: 'row-flex' },
+        idCheck('verified'), h('span', { class: 'muted' }, fmt(t.verified)),
+        idCheck('unverifiable'), h('span', { class: 'muted' }, fmt(t.unverifiable)),
+        idCheck('spoofed'), h('span', { class: 'muted' }, fmt(t.spoofed))),
+      claimed ? h('p', { class: 'muted', style: { marginTop: '10px', fontSize: '13px' } }, `${pct(t.verified, claimed)} of ${fmt(claimed)} bot claims checked out.`) : null),
+    panel({ title: 'Purpose of visit', sub: 'AI requests in this period, by why the bot came.' },
+      hbars(SERIES.map((s) => ({
+        label: s.label,
+        value: s.key === 'undeclared' ? t.undeclared : d.daily.filter((r) => r.purpose === s.key).reduce((a, r) => a + r.n, 0),
+        color: s.color,
+      })).filter((x) => x.value))),
+  ));
+
+  v.append(panel({ title: 'Visitors', sub: 'One row per bot and ID-check result. Select a row to filter the requests below.' },
+    table(
+      [
+        { label: 'Visitor', render: (r) => h('div', {}, h('span', { class: 'strong' }, r.bot_name || r.bot_id), h('span', { class: 'sub-line' }, r.company || 'Unknown')) },
+        { label: 'Purpose of visit', render: (r) => stamp(r.purpose, r.undeclared) },
+        { label: 'ID check', render: (r) => idCheck(r.verification, r.method_used, r.undeclared) },
+        { label: 'Pages', key: 'pages', num: true },
+        { label: 'Requests', key: 'n', num: true },
+        { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
+        { label: '', render: (r) => h('button', { class: 'btn small', type: 'button', onclick: (e) => { e.stopPropagation(); goJourney(r.bot_id); } }, 'Journey') },
+      ],
+      d.register,
+      {
+        onRow: (r) => {
+          state.hitFilter = { kind: 'ai', verification: '', bot: state.hitFilter.bot === r.bot_id ? '' : r.bot_id };
+          render();
         },
-      ),
-    ),
-  );
-  v.append(h('div', { style: { height: '16px' } }), hitLog());
+        selected: (r) => r.bot_id === state.hitFilter.bot,
+        empty: 'No AI visitors in this period.',
+      },
+    )));
+  v.append(hitLog());
 }
 
 function hitLog() {
   const f = state.hitFilter;
-  const box = h('div', {}, h('p', { class: 'empty' }, 'Loading…'));
-  const kind = h('select', { onchange: (e) => { f.kind = e.target.value; refresh(); } },
-    [['', 'All requests'], ['ai', 'AI bots & agents'], ['bot', 'Other bots'], ['human', 'Browsers']].map(([val, l]) => h('option', { value: val, selected: f.kind === val }, l)));
-  const verif = h('select', { onchange: (e) => { f.verification = e.target.value; refresh(); } },
-    [['', 'Any verification'], ['verified', 'Verified'], ['spoofed', 'Spoofed'], ['unverifiable', 'Unverifiable']].map(([val, l]) => h('option', { value: val, selected: f.verification === val }, l)));
-  const botLabel = f.bot ? h('span', { class: 'badge' }, f.bot, ' ', h('button', { class: 'icon-btn', style: { padding: '0 2px' }, 'aria-label': 'Clear bot filter', onclick: () => { f.bot = ''; render(); } }, '×')) : null;
+  const box = h('div', {}, h('div', { class: 'skeleton', style: { height: '200px' } }));
+  const kind = h('select', { 'aria-label': 'Kind of request', onchange: (e) => { f.kind = e.target.value; refresh(); } },
+    [['', 'All requests'], ['ai', 'AI bots and agents'], ['bot', 'Other bots'], ['human', 'Browsers']].map(([val, l]) => h('option', { value: val, selected: f.kind === val }, l)));
+  const verif = h('select', { 'aria-label': 'ID check', onchange: (e) => { f.verification = e.target.value; refresh(); } },
+    [['', 'Any ID check'], ['verified', 'Verified'], ['spoofed', 'Spoofed'], ['unverifiable', 'No published check']].map(([val, l]) => h('option', { value: val, selected: f.verification === val }, l)));
+  const botChip = f.bot ? h('button', { class: 'btn small', type: 'button', onclick: () => { f.bot = ''; render(); } }, `Bot: ${f.bot}`, icon('x')) : null;
 
   async function refresh() {
     const q = new URLSearchParams({ site: state.siteId, days: state.days, kind: f.kind, verification: f.verification, bot: f.bot, limit: 300 });
@@ -492,12 +767,12 @@ function hitLog() {
     box.replaceChildren(
       table(
         [
-          { label: 'Time', render: (r) => dateTime(r.ts), muted: true },
-          { label: 'Who', render: (r) => (r.kind === 'ai' ? h('b', {}, r.bot_name) : r.kind === 'bot' ? 'Other bot' : r.referral ? `Browser (from ${r.referral})` : 'Browser') },
-          { label: 'Check', render: (r) => (r.kind === 'ai' ? statusPill(VERIF, r.verification, METHOD[r.method_used] || r.note) : '') },
+          { label: 'Time', render: (r) => h('span', { class: 'nowrap' }, dateTime(r.ts)), muted: true },
+          { label: 'Who', render: (r) => (r.kind === 'ai' ? h('span', { class: 'strong' }, r.bot_name) : r.kind === 'bot' ? 'Other bot' : r.referral ? `Browser, from ${r.referral}` : 'Browser') },
+          { label: 'ID check', render: (r) => (r.kind === 'ai' ? idCheck(r.verification, r.method_used, r.undeclared) : '') },
           { label: 'Request', render: (r) => h('span', { class: 'mono' }, `${r.method} ${r.path}`, r.status ? h('span', { class: 'muted' }, ` → ${r.status}`) : null) },
-          { label: 'IP', render: (r) => h('span', { class: 'mono' }, r.ip || '—') },
-          { label: 'User agent · note', render: (r) => h('div', {}, h('div', { class: 'ua' }, r.ua), r.note ? h('div', { class: 'muted', style: { fontSize: '12px' } }, r.note) : null) },
+          { label: 'IP', render: (r) => h('span', { class: 'mono' }, r.ip || '–') },
+          { label: 'User agent', render: (r) => h('div', {}, h('div', { class: 'ua' }, r.ua), r.note ? h('div', { class: 'muted', style: { fontSize: '12px' } }, r.note) : null) },
         ],
         rows,
         { empty: 'No requests match these filters.' },
@@ -505,189 +780,149 @@ function hitLog() {
     );
   }
   refresh();
-  return card('Recent requests', 'Newest first, up to 300.', h('div', { class: 'row-flex', style: { marginBottom: '10px' } }, kind, verif, botLabel), box);
+  return panel({ title: 'Requests', sub: 'Newest first, up to 300.', actions: h('div', { class: 'row-flex' }, kind, verif, botChip) }, box);
 }
 
-// ---------- Spoofs ----------
+// ---------- Journeys ----------
 
-function renderSpoofs(v, d) {
+function journeys(v, d) {
+  const bots = d.bots.filter((b) => b.n > 0);
+  if (!bots.length) {
+    v.append(panel({}, h('div', { class: 'empty-block' }, h('h3', {}, 'No AI visitors in this period'), h('p', {}, 'Journeys appear once bots have visited.'))));
+    return;
+  }
+  const botId = bots.some((b) => b.bot_id === state.arg) ? state.arg : bots[0].bot_id;
+  const bot = bots.find((b) => b.bot_id === botId);
+  const picker = h('select', { 'aria-label': 'Bot', onchange: (e) => goJourney(e.target.value) },
+    bots.map((b) => h('option', { value: b.bot_id, selected: b.bot_id === botId }, `${b.bot_name || b.bot_id} · ${fmt(b.n)}`)));
+
+  v.append(h('div', { class: 'row-flex' }, h('label', { class: 'strong', for: 'journey-bot' }, 'Bot'), Object.assign(picker, { id: 'journey-bot' }),
+    stamp(bot.purpose, bot.bot_id.startsWith('undeclared:')), h('span', { class: 'muted' }, bot.company)));
+
+  v.append(asyncBox(cached(`/api/journey?bot=${encodeURIComponent(botId)}`), (j) => {
+    const t = j.totals;
+    const visits = j.visits.map((vis) => {
+      const stops = [];
+      for (const hit of vis.hits) {
+        if (stops.length && stops.at(-1).page === hit.page) continue;
+        const blocked = hit.robots_allowed === 0;
+        const err = hit.status >= 400;
+        stops.push({
+          page: hit.page,
+          cls: hit.page === '/robots.txt' ? 'robots' : blocked ? 'blocked' : err ? 'error' : '',
+          icon: hit.page === '/robots.txt' ? 'file' : blocked ? 'x' : err ? 'alert' : null,
+          title: `${hit.method} ${hit.path}${hit.status ? ` → ${hit.status}` : ''}${blocked ? ' · disallowed by your robots.txt' : ''} · ${timeOnly(hit.ts)}`,
+        });
+      }
+      return h('div', { class: 'visit' },
+        h('div', { class: 'when' }, h('b', {}, `${dayOnly(vis.start)}, ${timeOnly(vis.start)}`), h('span', {}, vis.end > vis.start ? `for ${duration(vis.end - vis.start)}` : 'single request')),
+        h('div', {},
+          h('div', { class: 'facts' },
+            pill('neutral', null, `${fmt(vis.requests)} request${vis.requests === 1 ? '' : 's'}`),
+            pill('neutral', null, `${fmt(vis.pages)} page${vis.pages === 1 ? '' : 's'}`),
+            vis.robotsFirst ? pill('good', 'check', 'Read robots.txt first') : null,
+            vis.disallowed ? pill('critical', 'x', `${vis.disallowed} disallowed`) : null,
+            vis.errors ? pill('warning', 'alert', `${vis.errors} error${vis.errors === 1 ? '' : 's'}`) : null),
+          route(stops, { limit: 14 }),
+          vis.truncated ? h('p', { class: 'muted', style: { fontSize: '12px', marginTop: '6px' } }, `Showing the first ${vis.hits.length} of ${fmt(vis.requests)} requests.`) : null),
+      );
+    });
+    return [
+      h('div', { class: 'figs' },
+        figure('Visits', t.visits, h('div', { class: 'delta' }, `${t.avgPagesPerVisit} pages per visit`), 'Requests split wherever the bot was quiet for 30 minutes'),
+        figure('Requests', t.requests, h('div', { class: 'delta' }, `${fmt(t.pages)} different pages`)),
+        figure('Read robots.txt first', t.robotsChecked, h('div', { class: 'delta' }, `of ${fmt(t.visits)} visits`)),
+        figure('Disallowed requests', t.disallowed, h('div', { class: 'delta' }, t.disallowed ? 'to paths your robots.txt blocks' : 'none: it kept to your rules'))),
+      h('div', { style: { height: '18px' } }),
+      h('div', { class: 'grid split' },
+        panel({ title: 'Visits', sub: 'Newest first. Pages in the order the bot requested them.' },
+          visits.length ? h('div', {}, visits) : h('p', { class: 'empty' }, 'No visits in this period.')),
+        panel({ title: 'Pages it returns to', sub: 'How often it comes back to each page.' },
+          table(
+            [
+              { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+              { label: 'Visits', key: 'visits', num: true },
+              { label: 'Returns every', render: (p) => (p.recrawlMs ? duration(p.recrawlMs) : '–'), num: true },
+            ],
+            j.pages.slice(0, 20),
+          ))),
+    ];
+  }));
+}
+
+// ---------- Impostors ----------
+
+function impostors(v, d) {
   const t = d.totals;
-  v.append(head('Spoofs & stealth', `${fmt(t.spoofed)} requests claimed to be a known AI bot but came from somewhere its vendor doesn’t crawl from. ${fmt(t.undeclared)} came from AI vendors’ published IPs without saying so.`));
-  v.append(
-    card(
-      'Fake AI bots',
-      'The user agent names a bot whose vendor publishes IP ranges or DNS names, and this request matched neither. Common sources: scrapers borrowing GPTBot or Googlebot to get past blocks.',
-      table(
-        [
-          { label: 'Claimed to be', render: (r) => h('b', {}, r.bot_name) },
-          { label: 'From IP', render: (r) => h('span', { class: 'mono' }, r.ip || '—') },
-          { label: 'ASN', key: 'asn', muted: true },
-          { label: 'User agent', render: (r) => h('div', { class: 'ua' }, r.ua) },
-          { label: 'Why flagged', key: 'note', muted: true },
-          { label: 'Requests', key: 'n', num: true },
-          { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
-        ],
-        d.spoofs,
-        { empty: 'No spoofed bot claims in this period.' },
-      ),
-    ),
-    h('div', { style: { height: '16px' } }),
-    card(
-      'Undeclared AI traffic',
-      'Requests from an IP inside an AI company’s own published ranges that used a browser-like user agent. This is the pattern Cloudflare reported for Perplexity in Aug 2025.',
-      table(
-        [
-          { label: 'IP owner', render: (r) => h('b', {}, r.company) },
-          { label: 'Network', render: (r) => h('span', { class: 'mono' }, r.network) },
-          { label: 'Distinct IPs', key: 'ips', num: true },
-          { label: 'User agent', render: (r) => h('div', { class: 'ua' }, r.ua || '(none)') },
-          { label: 'Requests', key: 'n', num: true },
-          { label: 'First seen', render: (r) => timeAgo(r.first), muted: true },
-          { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
-        ],
-        d.undeclared,
-        { empty: 'No undeclared AI traffic in this period.' },
-      ),
-    ),
-  );
-}
-
-// ---------- Pages ----------
-
-function renderPages(v, d) {
-  v.append(head('Pages', 'What AI systems read on your site, and which pages send people back.'));
-  v.append(
-    card(
-      null,
-      null,
-      table(
-        [
-          { label: 'Page', render: (r) => h('span', { class: 'mono' }, r.page) },
-          { label: 'AI requests', key: 'n', num: true },
-          {
-            label: 'Purpose mix',
-            render: (r) => thinBar(SERIES.filter((s) => s.key !== 'undeclared').map((s) => ({ label: s.label, color: s.color, value: r[s.key.replace('-', '_')] || 0 }))),
-          },
-          { label: 'Markdown', key: 'markdown', num: true },
-          { label: 'Errors to AI', key: 'errors', num: true },
-          { label: 'AI referral visits', key: 'referrals', num: true },
-        ],
-        d.pages,
-        { empty: 'No AI requests in this period.' },
-      ),
-    ),
-  );
-}
-
-// ---------- Referrals ----------
-
-function renderReferrals(v, d) {
-  const r = d.referrals;
-  v.append(head('AI referrals', `${fmt(d.totals.referrals)} visits from people who clicked a link in an AI assistant.`));
-  const ratio = d.companies.filter((c) => c.training + c.search + c.other > 0 || c.referrals > 0);
-  v.append(
-    h(
-      'div',
-      { class: 'grid two', style: { marginBottom: '16px' } },
-      card(
-        'Visits by assistant',
-        'Detected from the referrer or utm_source. ChatGPT Atlas strips the referrer, so some of its visits land in Direct.',
-        r.bySource.length ? hbars(r.bySource.map((s) => ({ label: s.name, value: s.n })), { color: '--s3' }) : h('p', { class: 'empty' }, 'No AI referral visits yet.'),
-      ),
-      card(
-        'Crawls per referred visit',
-        'How many pages each company’s crawlers fetched for every person it sent you. Lower is a better trade.',
-        table(
-          [
-            { label: 'Company', render: (c) => h('b', {}, c.company) },
-            { label: 'Crawls', render: (c) => c.training + c.search + c.other, num: true },
-            { label: 'Referred visits', key: 'referrals', num: true },
-            { label: 'Crawls per visit', render: (c) => (c.crawls_per_referral === null ? '—' : fmt(c.crawls_per_referral)), num: true },
-          ],
-          ratio,
-          { empty: 'No data yet.' },
-        ),
-      ),
-    ),
-    card(
-      'Landing pages',
-      'Where AI-referred visitors arrive.',
-      table(
-        [
-          { label: 'Page', render: (x) => h('span', { class: 'mono' }, x.page) },
-          { label: 'From', key: 'name' },
-          { label: 'Visits', key: 'n', num: true },
-        ],
-        r.landing,
-        { empty: 'No AI referral visits yet.' },
-      ),
-    ),
-  );
+  v.append(h('div', { class: 'figs three' },
+    figure('Spoofed bot claims', t.spoofed, delta(t.spoofed, d.prev.spoofed, 'down'), 'Named a known AI bot, from an address its vendor does not use'),
+    figure('Hidden AI requests', t.undeclared, delta(t.undeclared, d.prev.undeclared, 'down'), 'From an AI company’s published IPs, with a browser user agent'),
+    figure('robots.txt violations', t.violations, delta(t.violations, d.prev.violations, 'down'), 'Requests to paths your saved robots.txt disallows for that bot')));
+  v.append(panel({ title: 'Fake AI bots', sub: 'The user agent names a bot whose vendor publishes its IPs or DNS names, and this request matched neither. Usually scrapers borrowing GPTBot or Googlebot to get past blocks.' },
+    table(
+      [
+        { label: 'Claimed to be', render: (r) => h('span', { class: 'strong' }, r.bot_name) },
+        { label: 'From IP', render: (r) => h('span', { class: 'mono' }, r.ip || '–') },
+        { label: 'Network', key: 'asn', muted: true },
+        { label: 'User agent', render: (r) => h('div', { class: 'ua' }, r.ua) },
+        { label: 'Why flagged', key: 'note', muted: true },
+        { label: 'Requests', key: 'n', num: true },
+        { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
+      ],
+      d.spoofs,
+      { empty: 'No spoofed bot claims in this period.' },
+    )));
+  v.append(panel({ title: 'Hidden AI traffic', sub: 'Requests from inside an AI company’s own published ranges that used a browser user agent: the pattern Cloudflare reported for Perplexity in August 2025.' },
+    table(
+      [
+        { label: 'IP owner', render: (r) => h('span', { class: 'strong' }, r.company) },
+        { label: 'Network', render: (r) => h('span', { class: 'mono' }, r.network) },
+        { label: 'IPs', key: 'ips', num: true },
+        { label: 'User agent', render: (r) => h('div', { class: 'ua' }, r.ua || '(none)') },
+        { label: 'Requests', key: 'n', num: true },
+        { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
+      ],
+      d.undeclared,
+      { empty: 'No hidden AI traffic in this period.' },
+    )));
 }
 
 // ---------- Sessions ----------
 
-function renderSessions(v) {
-  v.append(head('Agent sessions', 'Browser sessions scored by the detection script. Agent browsers run JavaScript, so behaviour gives them away: clicks without mouse movement, fields filled without keystrokes, page-sized scroll jumps.'));
-  const box = h('div', {}, h('p', { class: 'empty' }, 'Loading…'));
-  const filters = h(
-    'div',
-    { class: 'seg', role: 'group', 'aria-label': 'Filter sessions' },
+function sessions(v) {
+  const filters = h('div', { class: 'seg', role: 'group', 'aria-label': 'Filter sessions' },
     [['', 'All'], ['agent', 'Likely agent'], ['suspicious', 'Suspicious'], ['human', 'Human'], ['passive', 'No interaction']].map(([val, l]) =>
-      h('button', { 'aria-pressed': String(state.sessionFilter === val), onclick: () => { state.sessionFilter = val; render(); } }, l),
-    ),
-  );
-  v.append(card(null, null, h('div', { style: { marginBottom: '12px' } }, filters), box));
-
-  const open = new Set();
-  api(`/api/sessions?site=${state.siteId}&days=${state.days}&label=${state.sessionFilter}`)
-    .then((rows) => {
-      if (!rows.length) {
-        box.replaceChildren(
-          h('p', { class: 'empty' }, 'No sessions yet. Add the detection script from the ', h('a', { href: '#setup' }, 'Setup tab'), ' to your pages.'),
-        );
-        return;
-      }
+      h('button', { type: 'button', 'aria-pressed': String(state.sessionFilter === val), onclick: () => { state.sessionFilter = val; render(); } }, l)));
+  v.append(note('', 'info', 'Agent browsers run JavaScript, so their behaviour gives them away: clicks with no mouse movement, fields filled without keystrokes, page-sized scroll jumps. Sessions come from the detection script on your pages.'));
+  v.append(panel({ title: 'Sessions', sub: 'Highest agent score first.', actions: filters },
+    asyncBox(api(`/api/sessions?site=${state.siteId}&days=${state.days}&label=${state.sessionFilter}`), (rows) => {
+      if (!rows.length) return h('div', { class: 'empty-block' }, h('h3', {}, 'No sessions yet'), h('p', {}, 'Add the detection script from ', h('a', { href: '#setup' }, 'Setup'), ' to your pages.'));
+      const open = new Set();
       const tbody = h('tbody');
       const draw = () => {
         tbody.replaceChildren();
         for (const s of rows) {
           const color = s.score >= 0.7 ? '--serious' : s.score >= 0.4 ? '--warning' : '--good';
-          tbody.append(
-            h(
-              'tr',
-              { class: 'clickable', onclick: () => { open.has(s.sid) ? open.delete(s.sid) : open.add(s.sid); draw(); } },
-              h('td', { class: 'muted' }, timeAgo(s.last)),
-              h('td', {}, h('span', { class: 'meter' }, h('span', { class: 'track' }, h('span', { class: 'fill', style: { width: `${s.score * 100}%`, '--c': `var(${color})` } })), s.score.toFixed(2))),
-              h('td', {}, statusPill(VERDICT, s.label)),
-              h('td', { title: s.ua }, shortUa(s.ua)),
-              h('td', {}, h('span', { class: 'mono' }, s.landing)),
-              h('td', { class: 'num' }, fmt(s.pages)),
-              h('td', { class: 'num' }, duration(s.duration)),
-              h('td', {}, s.referral || h('span', { class: 'muted' }, '—')),
-              h('td', { class: 'num' }, fmt(s.actions.length)),
-            ),
-          );
+          const verdict = VERDICT[s.label] || VERDICT.passive;
+          const toggle = () => { open.has(s.sid) ? open.delete(s.sid) : open.add(s.sid); draw(); };
+          tbody.append(h('tr', { class: 'clickable', tabindex: '0', onclick: toggle, onkeydown: (e) => { if (e.key === 'Enter') toggle(); } },
+            h('td', { class: 'muted nowrap' }, timeAgo(s.last)),
+            h('td', {}, h('span', { class: 'meter' }, h('span', { class: 'track' }, h('span', { class: 'fill', style: { width: `${s.score * 100}%`, '--c': `var(${color})` } })), s.score.toFixed(2))),
+            h('td', {}, pill(verdict.cls, verdict.icon, verdict.label)),
+            h('td', { title: s.ua }, shortUa(s.ua)),
+            h('td', {}, h('span', { class: 'mono' }, s.landing)),
+            h('td', { class: 'num' }, fmt(s.pages)),
+            h('td', { class: 'num' }, duration(s.duration)),
+            h('td', {}, s.referral || h('span', { class: 'muted' }, '–')),
+            h('td', { class: 'num' }, fmt(s.actions.length))));
           if (open.has(s.sid)) tbody.append(h('tr', {}, h('td', { colspan: 9 }, sessionDetails(s))));
         }
       };
       draw();
-      box.replaceChildren(
-        h(
-          'div',
-          { class: 'table-wrap' },
-          h(
-            'table',
-            {},
-            h('thead', {}, h('tr', {}, ['Last seen', 'Agent score', 'Verdict', 'Browser', 'Landing page', 'Pages', 'Time on site', 'From', 'Actions'].map((l, i) => h('th', { class: i >= 5 && i !== 7 ? 'num' : '' }, l)))),
-            tbody,
-          ),
-        ),
-      );
-    })
-    .catch((e) => {
-      if (!(e instanceof AuthError)) box.replaceChildren(h('p', { class: 'empty' }, e.message));
-    });
+      return h('div', { class: 'table-wrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['Last seen', 'Agent score', 'Verdict', 'Browser', 'Landing page', 'Pages', 'Time on site', 'From', 'Actions'].map((l, i) => h('th', { class: i >= 5 && i !== 7 ? 'num' : '' }, l)))),
+        tbody));
+    })));
 }
 
 function sessionDetails(s) {
@@ -698,9 +933,7 @@ function sessionDetails(s) {
     ['Keystrokes', sig.keys], ['Fields filled without typing', sig.inputsNoKey], ['Pastes', sig.pastes], ['Scroll events', sig.scrolls],
     ['Scroll jumps', sig.scrollJumps], ['Wheel events', sig.wheels], ['Touches', sig.touches],
   ];
-  return h(
-    'div',
-    { class: 'details' },
+  return h('div', { class: 'details' },
     h('div', { class: 'grid two' },
       h('div', {},
         h('b', {}, 'Why this score'),
@@ -708,16 +941,30 @@ function sessionDetails(s) {
         h('b', {}, 'What the visitor did'),
         s.actions.length
           ? h('ul', {}, s.actions.map((a) => h('li', {}, h('span', { class: 'muted' }, new Date(a.ts).toLocaleTimeString('en-GB') + ' '), `${a.t}: `, h('b', {}, a.l), a.p ? h('span', { class: 'muted mono' }, ' ' + JSON.stringify(a.p)) : null)))
-          : h('p', { class: 'muted' }, 'No tracked actions.'),
-      ),
+          : h('p', { class: 'muted' }, 'No tracked actions.')),
       h('div', {},
         h('b', {}, 'Signals'),
         h('table', {}, h('tbody', {}, facts.map(([k, val]) => h('tr', {}, h('td', { class: 'muted' }, k), h('td', { class: 'num' }, fmt(val || 0)))))),
-        h('p', { class: 'muted', style: { fontSize: '12px' } }, `webdriver: ${env.webdriver ? 'yes' : 'no'} · headless: ${env.headless ? 'yes' : 'no'} · languages: ${env.languages ?? '?'} · screen: ${env.screen || '?'}${env.automation?.length ? ' · automation: ' + env.automation.join(', ') : ''}`),
-        h('p', { class: 'ua' }, s.ua),
-      ),
-    ),
-  );
+        h('p', { class: 'muted', style: { fontSize: '12px', marginTop: '8px' } }, `webdriver: ${env.webdriver ? 'yes' : 'no'} · headless: ${env.headless ? 'yes' : 'no'} · languages: ${env.languages ?? '?'} · screen: ${env.screen || '?'}${env.automation?.length ? ' · automation: ' + env.automation.join(', ') : ''}`),
+        h('p', { class: 'ua' }, s.ua))));
+}
+
+// ---------- Pages ----------
+
+function pages(v, d) {
+  v.append(panel({ title: 'Pages AI reads', sub: 'Purpose mix per page; hover a bar for the split.' },
+    table(
+      [
+        { label: 'Page', render: (r) => h('span', { class: 'mono' }, r.page) },
+        { label: 'AI requests', key: 'n', num: true },
+        { label: 'Purpose mix', render: (r) => thinBar(SERIES.filter((s) => s.key !== 'undeclared').map((s) => ({ label: s.label, color: s.color, value: r[s.key.replace('-', '_')] || 0 }))) },
+        { label: 'Markdown', key: 'markdown', num: true },
+        { label: 'Errors to AI', key: 'errors', num: true },
+        { label: 'AI referral visits', key: 'referrals', num: true },
+      ],
+      d.pages,
+      { empty: 'No AI requests in this period.' },
+    )));
 }
 
 // ---------- robots.txt ----------
@@ -729,9 +976,8 @@ async function ensureRegistry() {
   return state.registry;
 }
 
-function renderRobots(v, d) {
+function robots(v, d) {
   const s = site();
-  v.append(head('robots.txt', 'Choose which AI systems may crawl, then save. Saved rules are what compliance is checked against.'));
   const policy = structuredClone(s.robots_policy || DEFAULT_POLICY);
   policy.purposes = { ...DEFAULT_POLICY.purposes, ...policy.purposes };
   const preview = h('pre', { class: 'code wrap' }, '…');
@@ -747,252 +993,216 @@ function renderRobots(v, d) {
   };
 
   const purposeRows = Object.keys(DEFAULT_POLICY.purposes).map((k) => {
-    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': `${PURPOSE[k].label} crawlers` },
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': `${STAMP[k]} crawlers` },
       ['allow', 'block'].map((val) =>
         h('button', {
+          type: 'button',
           'aria-pressed': String(policy.purposes[k] === val),
           onclick: (e) => {
             policy.purposes[k] = val;
             for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
             update();
           },
-        }, val === 'allow' ? 'Allow' : 'Block'),
-      ),
-    );
-    return h('div', { class: 'choice' }, h('div', {}, purposeCell(k), h('div', { class: 'desc' }, PURPOSE_DESC[k])), seg);
+        }, val === 'allow' ? 'Allow' : 'Block')));
+    return h('div', { class: 'choice' }, h('div', {}, stamp(k), h('div', { class: 'desc' }, PURPOSE_DESC[k])), seg);
   });
 
   const overridesBox = h('div', {}, h('p', { class: 'muted' }, 'Loading bots…'));
   ensureRegistry().then((reg) => {
-    const bots = reg.bots.filter((b) => b.robotsToken);
-    overridesBox.replaceChildren(
-      table(
-        [
-          { label: 'Bot', render: (b) => h('span', {}, h('b', {}, b.robotsToken), ' ', h('span', { class: 'muted' }, b.company)) },
-          { label: 'Purpose', render: (b) => purposeCell(b.purpose) },
-          {
-            label: 'Rule',
-            render: (b) =>
-              h('select', { onchange: (e) => { if (e.target.value) policy.overrides[b.id] = e.target.value; else delete policy.overrides[b.id]; update(); } },
-                [['', 'Follow purpose'], ['allow', 'Always allow'], ['block', 'Always block']].map(([val, l]) => h('option', { value: val, selected: (policy.overrides[b.id] || '') === val }, l))),
-          },
-        ],
-        bots,
-      ),
-    );
+    overridesBox.replaceChildren(table(
+      [
+        { label: 'Bot', render: (b) => h('span', {}, h('span', { class: 'strong' }, b.robotsToken), ' ', h('span', { class: 'muted' }, b.company)) },
+        { label: 'Purpose', render: (b) => stamp(b.purpose) },
+        {
+          label: 'Rule',
+          render: (b) => h('select', { 'aria-label': `Rule for ${b.robotsToken}`, onchange: (e) => { if (e.target.value) policy.overrides[b.id] = e.target.value; else delete policy.overrides[b.id]; update(); } },
+            [['', 'Follow purpose'], ['allow', 'Always allow'], ['block', 'Always block']].map(([val, l]) => h('option', { value: val, selected: (policy.overrides[b.id] || '') === val }, l))),
+        },
+      ],
+      reg.bots.filter((b) => b.robotsToken),
+    ));
   });
 
   const paths = h('textarea', { rows: 3, placeholder: '/admin\n/checkout', oninput: (e) => { policy.disallowPaths = e.target.value.split('\n'); update(); } }, (policy.disallowPaths || []).join('\n'));
-  const sitemap = h('input', { type: 'url', placeholder: 'https://example.com/sitemap.xml', value: policy.sitemap || '', oninput: (e) => { policy.sitemap = e.target.value; update(); } });
+  const sitemap = h('input', { type: 'url', placeholder: 'https://example.com/sitemap.xml', value: policy.sitemap || '', style: { width: '100%' }, oninput: (e) => { policy.sitemap = e.target.value; update(); } });
   const usage = h('input', { type: 'checkbox', id: 'usage', checked: policy.usageToken !== false, onchange: (e) => { policy.usageToken = e.target.checked; update(); } });
-
   const save = async (body, msg) => {
     const updated = await api(`/api/sites/${s.id}/robots`, { method: 'PUT', json: body });
     Object.assign(s, updated);
     toast(msg);
     await load();
   };
-
   const robotsUrl = `${location.origin}/r/${s.key}/robots.txt`;
-  v.append(
-    h(
-      'div',
-      { class: 'grid two', style: { marginBottom: '16px' } },
-      card(
-        'Policy',
-        null,
-        ...purposeRows,
-        h('details', { style: { margin: '12px 0' } }, h('summary', {}, 'Per-bot overrides'), overridesBox),
-        h('div', { class: 'field' }, h('label', {}, 'Paths no crawler may fetch (one per line)'), paths),
-        h('div', { class: 'field' }, h('label', {}, 'Sitemap URL'), sitemap),
-        h('label', { class: 'check-label', for: 'usage' }, usage, h('span', {}, 'When training is blocked, also add the shared ', h('code', {}, '__usage_ai-training'), ' token (honoured by Google and Bing from early 2027)')),
-      ),
-      card(
-        'Generated robots.txt',
-        null,
-        preview,
-        h('div', { class: 'row-flex', style: { marginTop: '12px' } },
-          h('button', { class: 'btn primary', onclick: () => save({ policy }, 'Saved. Compliance now checks against these rules.') }, 'Save as this site’s robots.txt'),
-          h('button', { class: 'btn', onclick: () => copy(previewText) }, 'Copy'),
-        ),
-        h('p', { class: 'muted', style: { fontSize: '12.5px' } }, 'Publish it at your site’s /robots.txt. Once saved it is also served at ', h('a', { href: robotsUrl, target: '_blank', rel: 'noopener' }, robotsUrl), ', so a Worker or proxy can pass it through.'),
-      ),
-    ),
-  );
+
+  v.append(h('div', { class: 'grid two' },
+    panel({ title: 'Policy', sub: 'Allow or block each purpose of visit.' },
+      ...purposeRows,
+      h('details', { style: { margin: '14px 0' } }, h('summary', {}, 'Per-bot overrides'), overridesBox),
+      h('div', { class: 'field' }, h('label', { for: 'rp-paths' }, 'Paths no crawler may fetch, one per line'), Object.assign(paths, { id: 'rp-paths' })),
+      h('div', { class: 'field' }, h('label', { for: 'rp-sitemap' }, 'Sitemap URL'), Object.assign(sitemap, { id: 'rp-sitemap' })),
+      h('label', { class: 'check-label', for: 'usage' }, usage, h('span', {}, 'When training is blocked, also add the shared ', h('code', {}, '__usage_ai-training'), ' token (honoured by Google and Bing from early 2027)'))),
+    panel({ title: 'Generated robots.txt' },
+      preview,
+      h('div', { class: 'row-flex', style: { marginTop: '12px' } },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => save({ policy }, 'Saved. Compliance now checks against these rules.') }, 'Save as this site’s robots.txt'),
+        h('button', { class: 'btn', type: 'button', onclick: () => copy(previewText) }, icon('copy'), 'Copy')),
+      h('p', { class: 'muted', style: { fontSize: '12.5px', marginTop: '10px' } }, 'Publish it at your site’s /robots.txt. Once saved it is also served at ', h('a', { href: robotsUrl, target: '_blank', rel: 'noopener' }, robotsUrl), ', so a Worker or proxy can pass it through.')),
+  ));
   update();
 
-  const existing = h('textarea', { rows: 8, placeholder: 'User-agent: *\nDisallow: /admin' }, s.robots_text || '');
-  v.append(
-    h('div', { class: 'grid two' },
-      card('Already have a robots.txt?', 'Paste it here to check compliance against your current rules instead.', existing,
-        h('div', { class: 'row-flex', style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: () => save({ text: existing.value }, 'Saved your robots.txt.') }, 'Save pasted robots.txt'))),
-      card(
-        'Compliance',
-        s.robots_text ? 'Requests by real (or unverifiable) bots to paths your saved robots.txt disallows for them. Spoofed requests are left out so no vendor is blamed for an impostor.' : 'Save a robots.txt to start checking compliance. Only requests after saving are checked.',
-        table(
-          [
-            { label: 'Bot', render: (r) => h('b', {}, r.bot_name) },
-            { label: 'Company', key: 'company' },
-            { label: 'Check', render: (r) => statusPill(VERIF, r.verification) },
-            { label: 'Disallowed requests', key: 'n', num: true },
-            { label: 'Pages', key: 'pages', num: true },
-            { label: 'Most-hit page', render: (r) => h('span', { class: 'mono' }, r.top_page || '') },
-            { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
-          ],
-          d.compliance,
-          { empty: s.robots_text ? 'No violations in this period.' : 'No rules saved yet.' },
-        ),
-      ),
-    ),
-  );
+  const existing = h('textarea', { rows: 8, placeholder: 'User-agent: *\nDisallow: /admin', 'aria-label': 'Your robots.txt' }, s.robots_text || '');
+  v.append(h('div', { class: 'grid two' },
+    panel({ title: 'Already have a robots.txt?', sub: 'Paste it to check compliance against your current rules instead.' }, existing,
+      h('div', { class: 'row-flex', style: { marginTop: '10px' } }, h('button', { class: 'btn', type: 'button', onclick: () => save({ text: existing.value }, 'Saved your robots.txt.') }, 'Save pasted robots.txt'))),
+    panel({ title: 'Compliance', sub: s.robots_text ? 'Requests by real (or unchecked) bots to paths your saved robots.txt disallows for them. Spoofed requests are left out, so no vendor is blamed for an impostor.' : 'Save a robots.txt to start checking. Only requests after saving are checked.' },
+      table(
+        [
+          { label: 'Bot', render: (r) => h('div', {}, h('span', { class: 'strong' }, r.bot_name), h('span', { class: 'sub-line' }, r.company)) },
+          { label: 'ID check', render: (r) => idCheck(r.verification) },
+          { label: 'Disallowed requests', key: 'n', num: true },
+          { label: 'Most-hit page', render: (r) => h('span', { class: 'mono' }, r.top_page || '') },
+          { label: 'Last seen', render: (r) => timeAgo(r.last), muted: true },
+        ],
+        d.compliance,
+        { empty: s.robots_text ? 'No violations in this period.' : 'No rules saved yet.' },
+      )),
+  ));
 }
 
 // ---------- Setup ----------
 
-function renderSetup(v, d) {
+function setup(v, d) {
   const s = site();
-  v.append(head('Setup', 'Connect a site, install a collector, and manage the bot registry.'));
-
-  // Sites
-  const name = h('input', { type: 'text', placeholder: 'Site name', required: true });
-  const domain = h('input', { type: 'text', placeholder: 'example.com (optional)' });
-  const sitesCard = card(
-    'Sites',
-    'Each site has its own key. The detection script only accepts beacons from the site’s domain and its subdomains.',
+  const name = h('input', { type: 'text', placeholder: 'Site name', required: true, 'aria-label': 'Site name' });
+  const domain = h('input', { type: 'text', placeholder: 'example.com', 'aria-label': 'Domain' });
+  v.append(panel({ title: 'Sites', sub: 'Each site has its own key. The detection script only accepts beacons from the site’s domain and its subdomains.' },
     table(
       [
-        { label: 'Name', render: (x) => h('b', {}, x.name, x.demo ? h('span', { class: 'badge demo', style: { marginLeft: '6px' } }, 'Demo data') : null) },
+        { label: 'Name', render: (x) => h('span', {}, h('span', { class: 'strong' }, x.name), x.demo ? h('span', { class: 'pill accent', style: { marginLeft: '8px' } }, 'Sample data') : null) },
         { label: 'Domain', key: 'domain', muted: true },
-        { label: 'Site key', render: (x) => h('span', { class: 'row-flex' }, h('code', {}, x.key), h('button', { class: 'btn small', onclick: () => copy(x.key) }, 'Copy')) },
+        { label: 'Site key', render: (x) => h('span', { class: 'row-flex', style: { flexWrap: 'nowrap' } }, h('code', {}, x.key), h('button', { class: 'btn small', type: 'button', onclick: () => copy(x.key) }, icon('copy'), 'Copy')) },
         { label: 'Created', render: (x) => timeAgo(x.created), muted: true },
         {
           label: '',
-          render: (x) =>
-            h('button', {
-              class: 'btn small danger',
-              onclick: async () => {
-                if (!confirm(`Delete "${x.name}" and all of its data? This cannot be undone.`)) return;
-                await api(`/api/sites/${x.id}`, { method: 'DELETE' });
-                toast('Site deleted');
-                if (state.siteId === x.id) state.siteId = '';
-                init();
-              },
-            }, 'Delete'),
+          render: (x) => h('button', {
+            class: 'btn small danger',
+            type: 'button',
+            onclick: async () => {
+              if (!confirm(`Delete "${x.name}" and all of its data? This cannot be undone.`)) return;
+              await api(`/api/sites/${x.id}`, { method: 'DELETE' });
+              toast('Site deleted');
+              if (state.siteId === x.id) state.siteId = '';
+              init();
+            },
+          }, 'Delete'),
         },
       ],
       state.sites,
+      { empty: 'No sites yet. Add your first one below.' },
     ),
     h('form', {
       class: 'row-flex',
-      style: { marginTop: '12px' },
+      style: { marginTop: '14px' },
       onsubmit: async (e) => {
         e.preventDefault();
         const created = await api('/api/sites', { method: 'POST', json: { name: name.value, domain: domain.value } });
         state.siteId = created.id;
         localStorage.setItem('aa_site', created.id);
-        toast('Site created');
+        toast('Site added');
         init();
       },
-    }, name, domain, h('button', { class: 'btn primary', type: 'submit' }, 'Add site')),
-  );
-  v.append(sitesCard, h('div', { style: { height: '16px' } }));
+    }, name, domain, h('button', { class: 'btn primary', type: 'submit' }, 'Add site'))));
   if (!s) return;
 
-  // Snippets
-  const snipBox = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  v.append(card(`Install on ${s.name}`, 'Pick where your site runs. Collectors report every request server-side, which is the only way to see crawlers, since they never run JavaScript.', snipBox), h('div', { style: { height: '16px' } }));
+  const snipBox = h('div', {}, h('div', { class: 'skeleton', style: { height: '200px' } }));
+  v.append(panel({ title: `Install on ${s.domain || s.name}`, sub: 'Pick where your site runs. Collectors report every request server-side, the only way to see crawlers, since they never run JavaScript.' }, snipBox));
   api(`/api/sites/${s.id}/snippets`).then((list) => {
     let active = list[0].id;
     const draw = () => {
       const sn = list.find((x) => x.id === active);
       snipBox.replaceChildren(
-        h('div', { class: 'seg', style: { marginBottom: '12px' } }, list.map((x) => h('button', { 'aria-pressed': String(x.id === active), onclick: () => { active = x.id; draw(); } }, x.title))),
-        h('p', { class: 'muted' }, sn.note),
+        h('div', { class: 'seg', style: { marginBottom: '12px' } }, list.map((x) => h('button', { type: 'button', 'aria-pressed': String(x.id === active), onclick: () => { active = x.id; draw(); } }, x.title))),
+        h('p', { class: 'muted', style: { marginBottom: '10px' } }, sn.note),
         h('pre', { class: 'code' }, sn.code),
-        h('div', { class: 'row-flex', style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: () => copy(sn.code) }, 'Copy code')),
-      );
+        h('div', { class: 'row-flex', style: { marginTop: '10px' } }, h('button', { class: 'btn', type: 'button', onclick: () => copy(sn.code) }, icon('copy'), 'Copy code')));
     };
     draw();
-  });
+  }).catch(() => {});
 
-  // Log upload
-  const file = h('input', { type: 'file', accept: '.log,.txt,text/plain' });
+  const file = h('input', { type: 'file', accept: '.log,.txt,text/plain', 'aria-label': 'Access log file' });
   const result = h('span', { class: 'muted' });
-  v.append(
-    h('div', { class: 'grid two', style: { marginBottom: '16px' } },
-      card('Upload an access log', 'nginx or Apache “combined” format, up to 50 MB. Each line is verified and classified just like live traffic.',
-        h('div', { class: 'row-flex' }, file,
-          h('button', {
-            class: 'btn primary',
-            onclick: async () => {
-              if (!file.files[0]) return toast('Choose a log file first');
-              result.textContent = 'Importing…';
-              try {
-                // Send in ~2 MB pieces: hosted functions (Vercel) reject request bodies over 4.5 MB.
-                const lines = (await file.files[0].text()).split(/\r?\n/);
-                let accepted = 0;
-                let skipped = 0;
-                let chunk = [];
-                let size = 0;
-                const flush = async () => {
-                  if (!chunk.length) return;
-                  const r = await api(`/api/import?site=${s.id}`, { method: 'POST', body: chunk.join('\n'), headers: { 'content-type': 'text/plain' } });
-                  accepted += r.accepted;
-                  skipped += r.skipped;
-                  chunk = [];
-                  size = 0;
-                  result.textContent = `Importing… ${fmt(accepted)} requests so far`;
-                };
-                for (const line of lines) {
-                  chunk.push(line);
-                  size += line.length + 1;
-                  if (size > 2_000_000) await flush();
-                }
-                await flush();
-                result.textContent = `Imported ${fmt(accepted)} requests${skipped ? `, skipped ${fmt(skipped)} unreadable lines` : ''}.`;
-                load();
-              } catch (e) {
-                result.textContent = e.message;
+  v.append(h('div', { class: 'grid two' },
+    panel({ title: 'Upload an access log', sub: 'nginx or Apache “combined” format, up to 50 MB. Each line is verified and classified like live traffic.' },
+      h('div', { class: 'row-flex' }, file,
+        h('button', {
+          class: 'btn primary',
+          type: 'button',
+          onclick: async () => {
+            if (!file.files[0]) return toast('Choose a log file first');
+            result.textContent = 'Importing…';
+            try {
+              // Sent in ~2 MB pieces: hosted functions (Vercel) reject request bodies over 4.5 MB.
+              const lines = (await file.files[0].text()).split(/\r?\n/);
+              let accepted = 0;
+              let skipped = 0;
+              let chunk = [];
+              let size = 0;
+              const flush = async () => {
+                if (!chunk.length) return;
+                const r = await api(`/api/import?site=${s.id}`, { method: 'POST', body: chunk.join('\n'), headers: { 'content-type': 'text/plain' } });
+                accepted += r.accepted;
+                skipped += r.skipped;
+                chunk = [];
+                size = 0;
+                result.textContent = `Importing… ${fmt(accepted)} requests so far`;
+              };
+              for (const line of lines) {
+                chunk.push(line);
+                size += line.length + 1;
+                if (size > 2_000_000) await flush();
               }
-            },
-          }, 'Import')),
-        h('p', {}, result)),
-      registryCard(d),
-    ),
-  );
-
-  // Registry
-  const regBox = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  v.append(card('Known AI bots', 'From the vendor table in the research doc. Edit src/registry.js to add bots.', regBox));
-  ensureRegistry().then((reg) => {
-    regBox.replaceChildren(
-      table(
-        [
-          { label: 'Bot', render: (b) => h('b', {}, b.name, b.control ? h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'robots.txt token only') : null) },
-          { label: 'Company', key: 'company' },
-          { label: 'Purpose', render: (b) => purposeCell(b.purpose) },
-          { label: 'Follows robots.txt', render: (b) => ({ yes: 'Yes', partial: 'Partly', no: 'Generally not', unknown: 'Not stated' })[b.robots] },
-          {
-            label: 'Verified by',
-            render: (b) => {
-              const m = [];
-              if (b.verify.ip.length) m.push('IP list');
-              if (b.verify.rdns.length) m.push('reverse DNS (' + b.verify.rdns.join(', ') + ')');
-              if (b.verify.wba.length) m.push('Web Bot Auth');
-              return m.length ? m.join(' · ') : h('span', { class: 'muted' }, 'No method published');
-            },
+              await flush();
+              result.textContent = `Imported ${fmt(accepted)} requests${skipped ? `, skipped ${fmt(skipped)} unreadable lines` : ''}.`;
+              load();
+            } catch (e) {
+              result.textContent = e.message;
+            }
           },
-        ],
-        reg.bots,
-      ),
-    );
-  });
+        }, 'Import')),
+      h('p', { style: { marginTop: '10px' } }, result)),
+    registryPanel(d),
+  ));
+
+  const regBox = h('div', {}, h('div', { class: 'skeleton', style: { height: '200px' } }));
+  v.append(panel({ title: 'Known AI bots', sub: 'Edit src/registry.js to add bots.' }, regBox));
+  ensureRegistry().then((reg) => {
+    regBox.replaceChildren(table(
+      [
+        { label: 'Bot', render: (b) => h('span', {}, h('span', { class: 'strong' }, b.name), b.control ? h('span', { class: 'chip', style: { marginLeft: '8px' } }, 'robots.txt token only') : null) },
+        { label: 'Company', key: 'company' },
+        { label: 'Purpose', render: (b) => stamp(b.purpose) },
+        { label: 'Follows robots.txt', render: (b) => ({ yes: 'Yes', partial: 'Partly', no: 'Generally not', unknown: 'Not stated' })[b.robots] },
+        {
+          label: 'Checked by',
+          render: (b) => {
+            const m = [];
+            if (b.verify.ip.length) m.push('IP list');
+            if (b.verify.rdns.length) m.push('reverse DNS (' + b.verify.rdns.join(', ') + ')');
+            if (b.verify.wba.length) m.push('Web Bot Auth');
+            return m.length ? m.join(' · ') : h('span', { class: 'muted' }, 'No method published');
+          },
+        },
+      ],
+      reg.bots,
+    ));
+  }).catch(() => {});
 }
 
-function registryCard(d) {
+function registryPanel(d) {
   const list = d?.registry || [];
   const btn = h('button', {
     class: 'btn',
+    type: 'button',
     onclick: async () => {
       btn.disabled = true;
       btn.textContent = 'Refreshing…';
@@ -1008,23 +1218,21 @@ function registryCard(d) {
       }
     },
   }, 'Refresh now');
-  return h('section', { class: 'card' },
-    h('div', { class: 'card-head' }, h('div', {}, h('h2', {}, 'Vendor IP lists'), h('p', { class: 'sub' }, `Refreshed every 24 hours. The last good copy is kept if a download fails. Data is stored in ${d?.storage || 'the database'}.`)), btn),
+  return panel({ title: 'Vendor IP lists', sub: `Refreshed every 24 hours; the last good copy is kept if a download fails. Stored in ${d?.storage || 'the database'}.`, actions: btn },
     d?.dns
-      ? h('p', {}, d.dns.healthy
-          ? h('span', { class: 'status good' }, `Reverse DNS working (${d.dns.mode})`)
-          : h('span', { class: 'status critical' }, 'Reverse DNS not working: Amazonbot and other DNS-verified bots will show as unverifiable. Set DNS_SERVERS.'))
+      ? h('p', { style: { marginBottom: '10px' } }, d.dns.healthy
+          ? pill('good', 'check', `Reverse DNS working (${d.dns.mode})`)
+          : pill('critical', 'x', 'Reverse DNS not working: DNS-verified bots show as unchecked. Set DNS_SERVERS.'))
       : null,
     table(
       [
-        { label: 'List', render: (r) => h('span', {}, h('b', {}, r.company), ' ', h('span', { class: 'muted mono' }, r.id)) },
+        { label: 'List', render: (r) => h('div', {}, h('span', { class: 'strong' }, r.company), h('span', { class: 'sub-line mono' }, r.id)) },
         { label: 'Ranges', key: 'count', num: true },
-        { label: 'Status', render: (r) => (r.loaded ? h('span', { class: 'status good', title: r.error || '' }, r.error ? 'Loaded (last refresh failed)' : 'Loaded') : h('span', { class: 'status critical', title: r.error || '' }, r.error || 'Not loaded')) },
+        { label: 'Status', render: (r) => (r.loaded ? pill(r.error ? 'warning' : 'good', r.error ? 'alert' : 'check', r.error ? 'Loaded, last refresh failed' : 'Loaded') : pill('critical', 'x', r.error || 'Not loaded')) },
         { label: 'Fetched', render: (r) => timeAgo(r.fetched), muted: true },
       ],
       list,
-    ),
-  );
+    ));
 }
 
 // ---------- boot ----------
@@ -1038,13 +1246,14 @@ async function init() {
   }
   if (!state.sites.find((s) => s.id === state.siteId)) state.siteId = state.sites[0]?.id || '';
   if (!state.siteId) {
-    state.tab = 'setup';
     state.data = null;
+    if (state.view !== 'setup') location.hash = 'setup';
     render();
     return;
   }
   localStorage.setItem('aa_site', state.siteId);
-  renderShell();
+  state.data = null;
+  render();
   try {
     await load();
   } catch (e) {
@@ -1052,45 +1261,62 @@ async function init() {
   }
 }
 
+const closeNav = () => {
+  $('#app').classList.remove('nav-open');
+  $('#menu').setAttribute('aria-expanded', 'false');
+};
+$('#menu').addEventListener('click', () => {
+  const open = $('#app').classList.toggle('nav-open');
+  $('#menu').setAttribute('aria-expanded', String(open));
+});
+$('#scrim').addEventListener('click', closeNav);
+$('#nav').addEventListener('click', (e) => e.target.closest('a') && closeNav());
+document.addEventListener('keydown', (e) => e.key === 'Escape' && closeNav());
+
 $('#site').addEventListener('change', (e) => {
   state.siteId = e.target.value;
   localStorage.setItem('aa_site', state.siteId);
   state.hitFilter.bot = '';
   state.data = null;
   render();
-  load();
+  load().catch(() => {});
 });
-$('#range').addEventListener('click', (e) => {
-  const days = Number(e.target.dataset?.days);
-  if (!days) return;
-  state.days = days;
-  localStorage.setItem('aa_days', String(days));
-  load();
+$('#range').addEventListener('change', (e) => {
+  state.days = Number(e.target.value);
+  localStorage.setItem('aa_days', String(state.days));
+  load().catch(() => {});
 });
 $('#theme').addEventListener('click', () => {
-  const dark = document.documentElement.dataset.theme
-    ? document.documentElement.dataset.theme === 'dark'
-    : matchMedia('(prefers-color-scheme: dark)').matches;
-  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
-  localStorage.setItem('aa_theme', document.documentElement.dataset.theme);
-  if (state.tab === 'overview') render();
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('aa_theme', next);
+  renderShell();
+});
+$('#signout').addEventListener('click', () => {
+  localStorage.removeItem('aa_token');
+  state.token = '';
+  state.data = null;
+  showLogin();
 });
 window.addEventListener('hashchange', () => {
-  state.tab = location.hash.slice(1) || 'overview';
+  readHash();
   render();
+  window.scrollTo(0, 0);
 });
 let resizeTimer;
+let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => state.tab === 'overview' && state.data && render(), 150);
+  resizeTimer = setTimeout(() => state.view === 'overview' && state.data && render(), 150);
 });
 document.addEventListener('scroll', hideTip, { passive: true });
 
-const savedTheme = localStorage.getItem('aa_theme');
-if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+readHash();
 init();
 // Keep the view fresh while open. Every 5 minutes: each refresh is a set of aggregate queries,
 // which a hosted database such as Turso bills by rows read.
 setInterval(() => {
-  if (document.visibilityState === 'visible' && state.siteId && ['overview', 'bots', 'spoofs', 'pages', 'referrals'].includes(state.tab)) load().catch(() => {});
+  if (document.visibilityState === 'visible' && state.siteId && !['robots', 'setup'].includes(state.view)) load().catch(() => {});
 }, 300000);

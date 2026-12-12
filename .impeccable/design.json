@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T20:06:19Z",
+  "title": "Design System: Agent Analytics",
+  "extensions": {
+    "colorMeta": {
+      "ballpoint-blue": { "role": "primary", "displayName": "Ballpoint Blue", "canonical": "#2445c9", "dark": "#7d94f0" },
+      "register-violet": { "role": "secondary", "displayName": "Register Violet", "canonical": "#6b3fa0", "dark": "#b597ea" },
+      "ground": { "role": "neutral", "displayName": "Desk Grey", "canonical": "#f4f5f7", "dark": "#0f131a" },
+      "panel": { "role": "neutral", "displayName": "Card White", "canonical": "#ffffff", "dark": "#161b24" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1d2433", "dark": "#e6e9ef" }
+    },
+    "typographyMeta": {
+      "stamp": { "displayName": "Stamp", "purpose": "Purpose-of-visit stamp only." },
+      "figure": { "displayName": "Figure", "purpose": "Headline numbers in figure panels." }
+    },
+    "shadows": [
+      { "name": "pop", "value": "0 8px 24px rgba(23,31,51,.14), 0 2px 6px rgba(23,31,51,.08)", "purpose": "Tooltips, toasts, mobile drawer only." },
+      { "name": "pressed-tab", "value": "0 1px 2px rgba(23,31,51,.1)", "purpose": "Selected segment in a segmented control." }
+    ],
+    "motion": [
+      { "name": "state", "value": "150ms ease", "purpose": "Hover and selection colour changes." },
+      { "name": "drawer", "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Mobile sidebar and toast entrance." }
+    ],
+    "breakpoints": [
+      { "name": "figures-two-up", "value": "1180px" },
+      { "name": "drawer-nav", "value": "900px" },
+      { "name": "phone", "value": "520px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Purpose-of-visit stamp",
+      "kind": "chip",
+      "refersTo": "stamp",
+      "description": "Why a bot came; violet outline, slight rotation.",
+      "html": "<span class=\"ds-stamp\">User question</span>",
+      "css": ".ds-stamp { display:inline-block; border:1.5px solid #6b3fa0; color:#6b3fa0; border-radius:4px; padding:0 7px; font:800 11px/18px 'Hanken Grotesk',sans-serif; letter-spacing:.04em; text-transform:uppercase; transform:rotate(-2deg); }"
+    },
+    {
+      "name": "ID check",
+      "kind": "custom",
+      "description": "Verification result: icon, word, method.",
+      "html": "<span class=\"ds-id\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\"><path d=\"M20 6 9 17l-5-5\"/></svg>Verified <small>IP list</small></span>",
+      "css": ".ds-id { display:inline-flex; align-items:center; gap:5px; color:#1f7a4d; font:700 12.5px 'Hanken Grotesk',sans-serif; } .ds-id small { font-size:11.5px; font-weight:500; color:#5d6678; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action per panel.",
+      "html": "<button class=\"ds-btn\">Save as this site's robots.txt</button>",
+      "css": ".ds-btn { background:#2445c9; color:#fff; border:1px solid #2445c9; border-radius:8px; padding:7px 13px; min-height:36px; font:600 13.5px 'Hanken Grotesk',sans-serif; cursor:pointer; } .ds-btn:hover { background:#1c37a6; }"
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import { parseRobots, generateRobots, normalizePolicy, DEFAULT_POLICY, decideBot
 import { parseLog } from './logparse.js';
 import { snippets } from './snippets.js';
 import { normalizeIp } from './ip.js';
+import { analyzeVisibility, botJourney } from './visibility.js';
 
 const DAY = 86400000;
 const MIME = {
@@ -28,6 +29,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 class HttpError extends Error {
@@ -274,7 +276,7 @@ export async function createApp({ config = defaultConfig, db, ranges, rdns, keys
     const { days, from, to } = range(url);
     // Previous period covers the same elapsed time just before this one.
     const prevFrom = from - (to - from);
-    const [totals, prev, daily, companies, bots, pages, spoofs, undeclared, referrals, compliance] = await Promise.all([
+    const [totals, prev, daily, companies, bots, pages, spoofs, undeclared, referrals, compliance, register, vis, prevVis] = await Promise.all([
       db.totals(site.id, from, to),
       db.totals(site.id, prevFrom, from),
       db.daily(site.id, from, to),
@@ -285,6 +287,9 @@ export async function createApp({ config = defaultConfig, db, ranges, rdns, keys
       db.undeclaredByNetwork(site.id, from, to),
       db.referrals(site.id, from, to),
       db.compliance(site.id, from, to),
+      db.register(site.id, from, to, 100),
+      visibility(site.id, from, to),
+      visibility(site.id, prevFrom, from),
     ]);
     const refByCompany = {};
     for (const r of referrals.bySource) {
@@ -312,10 +317,22 @@ export async function createApp({ config = defaultConfig, db, ranges, rdns, keys
         landing: referrals.landing.map((r) => ({ ...r, name: referralInfo(r.referral).name })),
       },
       compliance,
+      register,
+      visibility: {
+        totals: vis.totals,
+        prev: prevVis.totals,
+        questions: vis.questions.slice(0, 8),
+        assistants: vis.assistants,
+      },
       registry: ranges.status().map(({ id, company, loaded, count, fetched, error }) => ({ id, company, loaded, count, fetched, error })),
       dns: rdns.status ? rdns.status() : { mode: 'custom', healthy: true },
       storage: db.kind === 'libsql' ? 'Turso' : 'Local SQLite',
     };
+  }
+
+  async function visibility(siteId, from, to) {
+    const [fetches, clicks] = await Promise.all([db.userFetches(siteId, from, to), db.referralClicks(siteId, from, to)]);
+    return analyzeVisibility(fetches, clicks);
   }
 
   function publicSite(s) {
@@ -423,6 +440,20 @@ export async function createApp({ config = defaultConfig, db, ranges, rdns, keys
           botId: q.get('bot') || '',
           limit: q.get('limit') || 200,
         }));
+      }
+      if ((p === '/api/questions' || p === '/api/citations') && m === 'GET') {
+        const site = await siteParam(url);
+        const { from, to } = range(url);
+        const v = await visibility(site.id, from, to);
+        if (p === '/api/questions') return send(res, 200, { totals: v.totals, questions: v.questions.slice(0, 300), topics: v.topics.slice(0, 100) });
+        return send(res, 200, { totals: v.totals, matches: v.matches.slice(0, 200), assistants: v.assistants, pages: v.pages.slice(0, 100) });
+      }
+      if (p === '/api/journey' && m === 'GET') {
+        const site = await siteParam(url);
+        const { from, to } = range(url);
+        const bot = url.searchParams.get('bot') || '';
+        if (!bot) throw new HttpError(400, 'bot is required');
+        return send(res, 200, { bot, ...botJourney(await db.botHits(site.id, bot, from, to)) });
       }
       if (p === '/api/sessions' && m === 'GET') {
         const site = await siteParam(url);

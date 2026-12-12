@@ -141,6 +141,20 @@ test('collect + dashboard: verified, spoofed, undeclared, signed, referral and r
   const openai = dash.companies.find((c) => c.company === 'OpenAI');
   assert.equal(openai.referrals, 1);
   assert.deepEqual(dash.compliance.map((c) => c.bot_id).sort(), ['gptbot', 'meta-externalagent']);
+
+  // The register splits a bot by ID-check result, so the impostor gets its own row.
+  assert.deepEqual(dash.register.filter((r) => r.bot_id === 'gptbot').map((r) => r.verification).sort(), ['spoofed', 'verified']);
+  assert.deepEqual(dash.visibility.totals, { fetches: 0, questions: 0, clicks: 1, matched: 0 });
+
+  const journey = await (await fetch(`${base}/api/journey?site=${site.id}&days=7&bot=gptbot`, { headers: admin })).json();
+  assert.equal(journey.totals.requests, 2);
+  assert.equal(journey.totals.disallowed, 1);
+  assert.equal((await fetch(`${base}/api/journey?site=${site.id}&days=7`, { headers: admin })).status, 400);
+  const questions = await (await fetch(`${base}/api/questions?site=${site.id}&days=7`, { headers: admin })).json();
+  assert.deepEqual(questions.questions, []);
+  const citations = await (await fetch(`${base}/api/citations?site=${site.id}&days=7`, { headers: admin })).json();
+  assert.equal(citations.totals.clicks, 1);
+  assert.equal(citations.assistants.find((a) => a.assistant === 'ChatGPT').clicks, 1);
 });
 
 test('beacon: scores a session and records actions; checks origin', async () => {
