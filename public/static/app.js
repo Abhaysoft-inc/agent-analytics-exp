@@ -42,6 +42,18 @@ const ICONS = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  // Navigation
+  'nav-overview': '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  'nav-questions': '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.8 8.2a2.3 2.3 0 0 1 4.4.8c0 1.5-2.2 2-2.2 2M12 13.6h.01"/>',
+  'nav-citations': '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  'nav-referrals': '<path d="M7 17 17 7M8 7h9v9"/>',
+  'nav-register': '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M8 11h8M8 15h5"/>',
+  'nav-journeys': '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"/>',
+  'nav-impostors': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM12 8v4M12 16h.01"/>',
+  'nav-sessions': '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  'nav-pages': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>',
+  'nav-robots': '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 13v2M15 13v2M2 14h2M20 14h2"/>',
+  'nav-setup': '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -192,7 +204,7 @@ const NAV = [
   ] },
 ];
 const TITLES = {
-  overview: ['At the desk', (d) => `Who from AI came to ${d.site.domain || d.site.name}, ${rangeText()}`],
+  overview: ['Overview', (d) => `How AI assistants and crawlers used ${d.site.domain || d.site.name}, ${rangeText()}`],
   questions: ['Likely questions', () => `What people asked assistants that sent them to your pages, ${rangeText()}`],
   citations: ['Citations', () => `Pages that were cited in an answer and then clicked, ${rangeText()}`],
   referrals: ['AI referrals', () => `People who clicked through from an AI assistant, ${rangeText()}`],
@@ -303,7 +315,7 @@ function renderShell() {
         g.items.map(([id, label, count, alert]) => {
           const n = d && count ? count(d) : 0;
           return h('a', { class: 'nav-link', href: `#${id}`, 'aria-current': state.view === id ? 'page' : null },
-            label, n ? h('span', { class: `nav-count${alert ? ' alert' : ''}`, title: `${fmt(n)} in this period` }, compact(n)) : null);
+            icon(`nav-${id}`), h('span', { class: 'nav-label' }, label), n ? h('span', { class: `nav-count${alert ? ' alert' : ''}`, title: `${fmt(n)} in this period` }, compact(n)) : null);
         }),
       ),
     ),

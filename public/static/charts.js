@@ -75,7 +75,8 @@ export function stackedColumns(el, { buckets, series, unit = 'requests' }) {
   const max = niceMax(Math.max(0, ...totals));
   const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'img', 'aria-label': `Stacked column chart of ${unit} per day` }, el);
 
-  const ticks = 4;
+  // Whole-number steps: with a small maximum, one tick per unit instead of repeated rounded labels.
+  const ticks = max < 4 ? Math.max(1, Math.round(max)) : 4;
   for (let i = 0; i <= ticks; i++) {
     const v = (max / ticks) * i;
     const y = m.t + ph - (v / max) * ph;

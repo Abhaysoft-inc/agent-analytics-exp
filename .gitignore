@@ -3,5 +3,3 @@ data/
 *.db
 *.db-wal
 *.db-shm
-.impeccable/mocks/
-.impeccable/review/
