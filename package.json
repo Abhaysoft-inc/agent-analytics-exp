@@ -1,0 +1,21 @@
+{
+  "name": "agent-analytics",
+  "version": "0.1.0",
+  "description": "Self-hosted tracker for AI crawlers and agents: verifies bots, reports spoofs and undeclared AI traffic, scores agent browsers, tracks AI referrals.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
+    "refresh": "node --disable-warning=ExperimentalWarning scripts/refresh-ranges.js",
+    "import-log": "node --disable-warning=ExperimentalWarning scripts/import-log.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
+  }
+}
