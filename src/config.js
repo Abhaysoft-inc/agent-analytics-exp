@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { engineConfig } from './engines.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -29,6 +30,10 @@ export const config = {
   // Extra Signature-Agent origins whose key directories may be fetched (comma separated).
   // Only allowlisted origins are fetched, so request headers cannot point the server anywhere.
   extraSignatureAgents: list(process.env.SIGNATURE_AGENTS),
+  // Prompt tracking: API keys and models of the AI engines (see src/engines.js).
+  engines: engineConfig(process.env),
+  // Google Search Console service account key, raw JSON or base64 (see src/gsc.js).
+  gscServiceAccount: process.env.GSC_SERVICE_ACCOUNT || '',
   // Skip the vendor IP list download on startup (tests, offline use).
   noRefresh: process.env.NO_REFRESH === '1',
 };

@@ -8,14 +8,15 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
     "refresh": "node --disable-warning=ExperimentalWarning scripts/refresh-ranges.js",
     "import-log": "node --disable-warning=ExperimentalWarning scripts/import-log.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@libsql/client": "^0.18.0"
   }
 }

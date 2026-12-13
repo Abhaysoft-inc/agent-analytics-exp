@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "maxDuration": 30
+      "maxDuration": 300
     }
   },
   "rewrites": [
@@ -26,6 +26,10 @@
     {
       "path": "/api/cron/refresh",
       "schedule": "15 3 * * *"
+    },
+    {
+      "path": "/api/cron/daily",
+      "schedule": "30 4 * * *"
     }
   ],
   "headers": [

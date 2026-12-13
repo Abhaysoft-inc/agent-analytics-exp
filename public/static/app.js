@@ -54,6 +54,16 @@ const ICONS = {
   'nav-pages': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>',
   'nav-robots': '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 13v2M15 13v2M2 14h2M20 14h2"/>',
   'nav-setup': '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  'nav-prompts': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  'nav-search': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/>',
+  'nav-alerts': '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  'nav-reports': '<path d="M4 4h16v16H4zM8 16v-4M12 16V8M16 16v-6"/>',
+  play: '<path d="m6 4 14 8-14 8z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.9L4 9M4 4v5h5M4 13a8 8 0 0 0 14.9 3.9L20 15M20 20v-5h-5"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -187,9 +197,14 @@ function route(stops, { limit = 10 } = {}) {
 const NAV = [
   { group: 'AI visibility', items: [
     ['overview', 'Overview'],
+    ['prompts', 'Prompt tracking', (d) => d.prompts.tracked],
     ['questions', 'Questions', (d) => d.visibility.totals.questions],
     ['citations', 'Citations', (d) => d.visibility.totals.matched],
     ['referrals', 'AI referrals', (d) => d.totals.referrals],
+  ] },
+  { group: 'Content', items: [
+    ['pages', 'Pages'],
+    ['search', 'Search Console'],
   ] },
   { group: 'Visitors', items: [
     ['register', 'Register', (d) => d.bots.length],
@@ -198,7 +213,8 @@ const NAV = [
     ['sessions', 'Agent sessions', (d) => d.totals.agentSessions],
   ] },
   { group: 'Site', items: [
-    ['pages', 'Pages'],
+    ['alerts', 'Alerts', (d) => d.alerts.unseen, true],
+    ['reports', 'Client reports'],
     ['robots', 'robots.txt'],
     ['setup', 'Setup'],
   ] },
@@ -212,7 +228,11 @@ const TITLES = {
   journeys: ['Journeys', () => `What a bot did on your site, visit by visit, ${rangeText()}`],
   impostors: ['Impostors', () => `Fake bot claims and AI traffic hiding behind a browser, ${rangeText()}`],
   sessions: ['Agent sessions', () => `Browser sessions scored for agent behaviour, ${rangeText()}`],
-  pages: ['Pages', () => `What AI systems read on your site, ${rangeText()}`],
+  pages: ['Pages', () => `Which pages AI reads, which it skips, and what it gets back, ${rangeText()}`],
+  prompts: ['Prompt tracking', () => `How often AI assistants cite you for the questions you care about, ${rangeText()}`],
+  search: ['Search Console', () => `What people typed on Google, next to what AI read, ${rangeText()}`],
+  alerts: ['Alerts', () => 'Sharp changes found by the daily check, and where they are sent.'],
+  reports: ['Client reports', () => 'Read-only report links to share with clients, and the weekly summary.'],
   robots: ['robots.txt', () => 'Choose which AI systems may crawl. Saved rules are what compliance is checked against.'],
   setup: ['Setup', () => 'Connect a site, install a collector and manage the bot lists.'],
 };
@@ -231,6 +251,8 @@ const state = {
   sessionFilter: '',
   hitFilter: { kind: 'ai', verification: '', bot: '' },
   questionsTab: 'recent',
+  coverageFilter: 'all',
+  queryFilter: 'all',
 };
 function readHash() {
   const [view, ...rest] = location.hash.slice(1).split('/');
@@ -352,7 +374,7 @@ function render() {
     v.append(skeleton());
     return;
   }
-  const views = { overview, questions, citations, referrals, register, journeys, impostors, sessions, pages, robots, setup };
+  const views = { overview, prompts, questions, citations, referrals, pages, search, register, journeys, impostors, sessions, alerts, reports, robots, setup };
   const wrap = h('div', { class: 'stack' });
   v.append(wrap);
   views[state.view](wrap, d);
@@ -485,6 +507,9 @@ function overview(v, d) {
   const p = d.prev;
   const vis = d.visibility;
   notices(v, d);
+  if (d.alerts.unseen) {
+    v.append(note('warn', 'alert', h('b', {}, `${d.alerts.unseen} new alert${d.alerts.unseen === 1 ? '' : 's'}. `), 'Something changed sharply since you last looked. ', h('a', { href: '#alerts' }, 'See alerts'), '.'));
+  }
 
   v.append(h('div', { class: 'figs' },
     figure('Live fetches for users', vis.totals.fetches, delta(vis.totals.fetches, vis.prev.fetches, 'up'), 'Requests an assistant made while answering someone: ChatGPT-User, Claude-User, Perplexity-User and others'),
@@ -495,9 +520,11 @@ function overview(v, d) {
 
   v.append(h('div', { class: 'grid split' },
     panel({ title: 'Visitor register', sub: 'Every AI visitor, newest first. Select one to see its journey.', actions: viewLink('#register', 'Full register') }, registerTable(d.register, { limit: 8 })),
-    panel({ title: 'Likely questions', sub: 'Guessed from the pages an assistant read together.', actions: viewLink('#questions', 'All') },
-      vis.questions.length ? h('div', { class: 'q-list' }, vis.questions.slice(0, 5).map(questionItem))
-        : h('div', { class: 'empty-block' }, h('h3', {}, 'No live fetches yet'), h('p', {}, 'They appear when someone asks ChatGPT, Claude or Perplexity about something your pages answer.'))),
+    h('div', { class: 'stack' },
+      sovPanel(d),
+      panel({ title: 'Likely questions', sub: 'Guessed from the pages an assistant read together.', actions: viewLink('#questions', 'All') },
+        vis.questions.length ? h('div', { class: 'q-list' }, vis.questions.slice(0, 5).map(questionItem))
+          : h('div', { class: 'empty-block' }, h('h3', {}, 'No live fetches yet'), h('p', {}, 'They appear when someone asks ChatGPT, Claude or Perplexity about something your pages answer.')))),
   ));
 
   v.append(purposeChart(d));
@@ -697,6 +724,7 @@ function referrals(v, d) {
         { empty: 'No data yet.' },
       )),
   ));
+  v.append(qualityPanel());
   v.append(panel({ title: 'Landing pages', sub: 'Where AI-referred visitors arrive.' },
     table(
       [
@@ -961,24 +989,6 @@ function sessionDetails(s) {
         h('p', { class: 'ua' }, s.ua))));
 }
 
-// ---------- Pages ----------
-
-function pages(v, d) {
-  v.append(panel({ title: 'Pages AI reads', sub: 'Purpose mix per page; hover a bar for the split.' },
-    table(
-      [
-        { label: 'Page', render: (r) => h('span', { class: 'mono' }, r.page) },
-        { label: 'AI requests', key: 'n', num: true },
-        { label: 'Purpose mix', render: (r) => thinBar(SERIES.filter((s) => s.key !== 'undeclared').map((s) => ({ label: s.label, color: s.color, value: r[s.key.replace('-', '_')] || 0 }))) },
-        { label: 'Markdown', key: 'markdown', num: true },
-        { label: 'Errors to AI', key: 'errors', num: true },
-        { label: 'AI referral visits', key: 'referrals', num: true },
-      ],
-      d.pages,
-      { empty: 'No AI requests in this period.' },
-    )));
-}
-
 // ---------- robots.txt ----------
 
 const DEFAULT_POLICY = { purposes: { training: 'block', search: 'allow', 'user-fetch': 'allow', agent: 'allow', other: 'allow' }, overrides: {}, disallowPaths: [], sitemap: '', usageToken: true };
@@ -1126,6 +1136,22 @@ function setup(v, d) {
     }, name, domain, h('button', { class: 'btn primary', type: 'submit' }, 'Add site'))));
   if (!s) return;
 
+  const editName = h('input', { type: 'text', value: s.name, 'aria-label': 'Site name' });
+  const editDomain = h('input', { type: 'text', value: s.domain, placeholder: 'example.com', 'aria-label': 'Domain' });
+  const editSave = h('button', { class: 'btn', type: 'submit' }, 'Save');
+  v.append(panel({ title: `Edit ${s.domain || s.name}`, sub: 'The domain must match your live site exactly (for example rankotalk.in), or the detection script’s beacons are rejected. Changing it keeps the site key.' },
+    h('form', {
+      class: 'row-flex',
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(editSave, 'Saving…', async () => {
+          await api(`/api/sites/${s.id}`, { method: 'PATCH', json: { name: editName.value, domain: editDomain.value } });
+          toast('Site updated');
+          init();
+        });
+      },
+    }, editName, editDomain, editSave)));
+
   const snipBox = h('div', {}, h('div', { class: 'skeleton', style: { height: '200px' } }));
   v.append(panel({ title: `Install on ${s.domain || s.name}`, sub: 'Pick where your site runs. Collectors report every request server-side, the only way to see crawlers, since they never run JavaScript.' }, snipBox));
   api(`/api/sites/${s.id}/snippets`).then((list) => {
@@ -1247,6 +1273,758 @@ function registryPanel(d) {
     ));
 }
 
+// ---------- shared bits for the AEO views ----------
+
+const PCT = (v) => (v === null || v === undefined ? '–' : `${fmt(v)}%`);
+const safeHref = (u) => (/^https?:\/\//i.test(String(u || '')) ? u : null);
+const extLink = (url, text) => {
+  const href = safeHref(url);
+  return href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, text || url) : h('span', {}, text || url);
+};
+const refreshView = () => {
+  state.cache.clear();
+  render();
+};
+async function busy(btn, label, fn) {
+  const old = [...btn.childNodes];
+  btn.disabled = true;
+  btn.replaceChildren(label);
+  try {
+    return await fn();
+  } catch (e) {
+    if (!(e instanceof AuthError)) toast(e.message);
+    return undefined;
+  } finally {
+    btn.disabled = false;
+    btn.replaceChildren(...old);
+  }
+}
+function tabs(items, active, onPick, label = 'View') {
+  return h('div', { class: 'seg', role: 'group', 'aria-label': label },
+    items.map(([id, text]) => h('button', { type: 'button', 'aria-pressed': String(id === active), onclick: () => onPick(id) }, text)));
+}
+const ago = (ts) => (ts ? h('span', { class: 'nowrap', title: new Date(ts).toLocaleString('en-GB') }, timeAgo(ts)) : h('span', { class: 'muted' }, 'never'));
+const setupStep = (n, ...body) => h('li', {}, h('span', { class: 'step-n' }, String(n)), h('div', {}, ...body));
+
+// ---------- Overview: share of voice ----------
+
+function sovPanel(d) {
+  const p = d.prompts;
+  if (!p.tracked) {
+    return panel({ title: 'Cited in AI answers', sub: 'Track the questions you want to win and see how often each assistant cites you.' },
+      h('div', { class: 'row-flex' }, h('a', { class: 'btn primary', href: '#prompts' }, icon('plus'), 'Add questions to track')));
+  }
+  if (!p.answers) {
+    return panel({ title: 'Cited in AI answers', sub: `${p.tracked} question${p.tracked === 1 ? '' : 's'} tracked. No answers in this period yet.`, actions: viewLink('#prompts', 'Prompt tracking') },
+      h('p', { class: 'muted' }, 'Answers are collected once a day. You can also run them now on the Prompt tracking page.'));
+  }
+  return panel({ title: 'Cited in AI answers', sub: `Share of ${fmt(p.answers)} answers to your ${p.tracked} tracked question${p.tracked === 1 ? '' : 's'}.`, actions: viewLink('#prompts', 'Details') },
+    h('div', { class: 'sov-big' }, h('span', { class: 'value' }, PCT(p.share)), h('span', { class: 'muted' }, `${fmt(p.cited)} of ${fmt(p.answers)} cite you`)),
+    h('div', { class: 'sov-list' }, p.engines.map((e) => {
+      const share = e.answers ? Math.round((e.cited / e.answers) * 1000) / 10 : 0;
+      return h('div', { class: 'sov-row' }, h('span', { class: 'name' }, e.name),
+        h('span', { class: 'sov-meter', role: 'img', 'aria-label': `${share}%` }, h('i', { style: { width: `${share}%` } })),
+        h('span', { class: 'val' }, PCT(share)));
+    })));
+}
+
+// ---------- Prompt tracking ----------
+
+function citeCell(c) {
+  if (!c) return h('span', { class: 'muted', title: 'Not asked yet' }, '–');
+  if (c.error) return pill('warning', 'alert', 'Error');
+  const top = c.top?.[0] ? h('span', { class: 'sub-line mono', title: `Top other source: ${c.top.join(', ')}` }, c.top[0]) : null;
+  if (c.cited) return h('div', {}, pill('good', 'check', `Cited #${c.position}`), top);
+  if (c.mentioned) return h('div', {}, pill('accent', null, 'Named, not linked'), top);
+  return h('div', {}, pill('neutral', 'x', 'Not cited'), top);
+}
+
+function prompts(v) {
+  if (state.arg) return promptDetail(v, state.arg);
+  v.append(asyncBox(cached('/api/prompts'), (data) => {
+    const t = data.totals;
+    const configured = data.engines.filter((e) => e.configured);
+    const active = data.engines.filter((e) => e.active);
+    const out = [];
+    if (!configured.length) {
+      out.push(note('warn', 'alert', h('b', {}, 'No AI engine is connected. '),
+        'Add at least one API key as an environment variable in your Vercel project, then redeploy: ',
+        data.engines.map((e, i) => [i ? ', ' : '', h('code', {}, e.env), ` (${e.name})`])));
+    }
+    out.push(h('div', { class: 'figs' },
+      figure('Share of voice', PCT(t.share), h('div', { class: 'delta' }, t.answers ? `${fmt(t.cited)} of ${fmt(t.answers)} answers cite you` : 'no answers yet'), 'Answers that cite a page on your site, out of all answers collected in this period'),
+      figure('Answers that name you', t.answers ? PCT(Math.round((t.mentioned / t.answers) * 1000) / 10) : '–', h('div', { class: 'delta' }, 'with or without a link'), 'Your domain or brand terms appear in the answer text'),
+      figure('Questions tracked', t.prompts, h('div', { class: 'delta' }, `${active.length} engine${active.length === 1 ? '' : 's'} asked daily`)),
+      figure('Last run', t.lastRun ? timeAgo(t.lastRun) : 'never', h('div', { class: 'delta' }, t.errors ? `${t.errors} failed in this period` : 'runs daily at 04:30 UTC'))));
+
+    // Add questions
+    const area = h('textarea', { rows: 3, placeholder: 'One question per line, the way a person would ask it.\nbest jee main rank predictor 2027\nhow is jee percentile calculated', 'aria-label': 'Questions to track' });
+    const addBtn = h('button', { class: 'btn primary', type: 'submit' }, icon('plus'), 'Add questions');
+    const runBtn = h('button', { class: 'btn', type: 'button', disabled: !configured.length || !t.prompts }, icon('play'), 'Run now');
+    const progress = h('span', { class: 'muted' });
+    runBtn.addEventListener('click', () => busy(runBtn, 'Asking…', async () => {
+      let total = 0;
+      let failed = 0;
+      for (let round = 0; round < 20; round++) {
+        const r = await api('/api/prompts/run', { method: 'POST', json: { site: state.siteId } });
+        if (r.error) throw new Error(r.error);
+        total += r.ran;
+        failed += r.failed;
+        progress.textContent = `${total} answer${total === 1 ? '' : 's'} collected${r.remaining ? `, ${r.remaining} to go…` : ''}`;
+        if (!r.remaining || !r.ran) break;
+      }
+      toast(total ? `Collected ${total} answer${total === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''}` : 'Everything was already asked today');
+      state.data = null;
+      await load();
+    }));
+    const addForm = h('form', {
+      class: 'stack', style: { gap: '10px' },
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(addBtn, 'Adding…', async () => {
+          const texts = area.value.split(/\n/).map((x) => x.trim()).filter(Boolean);
+          if (!texts.length) return toast('Write at least one question');
+          const added = await api('/api/prompts', { method: 'POST', json: { site: state.siteId, texts } });
+          toast(added.length ? `Added ${added.length} question${added.length === 1 ? '' : 's'}` : 'Those are already tracked');
+          state.data = null;
+          await load();
+        });
+      },
+    }, area, h('div', { class: 'row-flex' }, addBtn, runBtn, progress));
+    const suggestions = data.suggestions.length
+      ? h('div', { class: 'suggest' }, h('span', { class: 'muted' }, 'Suggested from your data:'),
+          data.suggestions.map((sg) => h('button', { class: 'chip-btn', type: 'button', title: sg.from, onclick: () => {
+            area.value = (area.value.trim() ? area.value.trim() + '\n' : '') + sg.text;
+            area.focus();
+          } }, icon('plus'), sg.text)))
+      : null;
+    const calls = t.prompts * active.length;
+    out.push(panel({ title: 'Questions to track', sub: `Each question is asked to every connected engine once a day, with web search on. ${calls ? `That is about ${calls} API call${calls === 1 ? '' : 's'} a day, billed by each provider.` : ''}` }, addForm, suggestions));
+
+    // Matrix
+    out.push(panel({ title: 'Latest answers', sub: 'The newest answer from each engine. Select a question to read the answers and their sources.' },
+      table(
+        [
+          { label: 'Question', render: (r) => h('span', { class: 'strong' }, r.text) },
+          ...data.shown.map((id) => ({ label: data.engines.find((e) => e.id === id)?.name || id, render: (r) => citeCell(r.cells[id]) })),
+          { label: 'Share', render: (r) => PCT(r.share), num: true },
+        ],
+        data.prompts,
+        { onRow: (r) => (location.hash = `prompts/${r.id}`), empty: 'No questions yet. Add the questions people ask that your pages should answer.' },
+      )));
+
+    // Trend + engines
+    const trendBox = h('div');
+    if (data.trend.length) {
+      const buckets = data.trend.map((x) => {
+        const date = new Date(x.day * DAY);
+        return {
+          label: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+          title: `${date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${x.share}% cited`,
+          values: { cited: x.cited, not: x.answers - x.cited },
+        };
+      });
+      const series = [{ key: 'cited', label: 'Cite you', color: '--s2' }, { key: 'not', label: 'Do not cite you', color: '--axis' }];
+      const c = h('div');
+      trendBox.append(legend(series), c);
+      requestAnimationFrame(() => stackedColumns(c, { buckets, series, unit: 'answers' }));
+    } else trendBox.append(h('p', { class: 'empty' }, 'No answers in this period yet.'));
+    out.push(h('div', { class: 'grid two' },
+      panel({ title: 'Answers per day', sub: 'Collected answers, split by whether they cite you.' }, trendBox),
+      panel({ title: 'By engine' },
+        table(
+          [
+            { label: 'Engine', render: (e) => h('span', { class: 'strong' }, e.name) },
+            { label: 'Answers', key: 'answers', num: true },
+            { label: 'Cite you', key: 'cited', num: true },
+            { label: 'Share', render: (e) => PCT(e.share), num: true },
+            { label: 'Avg. position', render: (e) => (e.avgPosition ? `#${e.avgPosition}` : '–'), num: true },
+            { label: 'Errors', key: 'errors', num: true },
+          ],
+          data.byEngine,
+          { empty: 'No engine has answered yet.' },
+        ))));
+
+    out.push(panel({ title: 'Who gets cited instead', sub: 'Other sites in the same answers: your competition for these questions.' },
+      table(
+        [
+          { label: 'Site', render: (c) => h('span', { class: 'mono strong' }, c.domain) },
+          { label: 'Answers', key: 'answers', num: true },
+          { label: 'Share of answers', render: (c) => PCT(c.share), num: true },
+          { label: 'Questions', key: 'prompts', num: true },
+          { label: 'Cited by', render: (c) => c.engines.join(', '), muted: true },
+        ],
+        data.competitors,
+        { empty: 'No other sites cited yet.' },
+      )));
+
+    out.push(promptSettings(data));
+    return h('div', { class: 'stack' }, out);
+  }));
+}
+
+function promptSettings(data) {
+  const chosen = new Set(data.settings.engines || data.engines.filter((e) => e.configured).map((e) => e.id));
+  const boxes = data.engines.map((e) => {
+    const input = h('input', { type: 'checkbox', value: e.id, checked: e.configured && chosen.has(e.id), disabled: !e.configured });
+    return h('label', { class: `check-label${e.configured ? '' : ' off'}` }, input,
+      h('span', {}, h('b', {}, e.name), h('span', { class: 'muted' }, e.configured ? ` · ${e.model}` : ' · set '), e.configured ? null : h('code', {}, e.env)));
+  });
+  const country = h('input', { type: 'text', value: data.settings.country || '', placeholder: 'IN', maxlength: 2, style: { width: '80px' }, 'aria-label': 'Country' });
+  const brand = h('input', { type: 'text', value: data.settings.brand || '', placeholder: 'RankOtalk, Rank O Talk', 'aria-label': 'Brand names' });
+  const save = h('button', { class: 'btn', type: 'submit' }, 'Save');
+  return panel({ title: 'Engines and settings', sub: 'Keys and models come from environment variables in Vercel. Answers are scored for your domain and the brand names below.' },
+    h('form', {
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(save, 'Saving…', async () => {
+          await api(`/api/sites/${state.siteId}/settings`, { method: 'PUT', json: {
+            engines: boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value),
+            country: country.value,
+            brand: brand.value,
+          } });
+          toast('Saved');
+          refreshView();
+        });
+      },
+    },
+    h('div', { class: 'checks' }, boxes),
+    h('div', { class: 'grid two', style: { marginTop: '6px' } },
+      h('div', { class: 'field' }, h('label', {}, 'Country to search from'), country, h('span', { class: 'hint' }, 'Two letters, such as IN. Used by ChatGPT and Claude. Leave empty for no location.')),
+      h('div', { class: 'field' }, h('label', {}, 'Brand names'), brand, h('span', { class: 'hint' }, 'Comma separated. An answer that names one of these counts as a mention.'))),
+    save));
+}
+
+function promptDetail(v, id) {
+  v.append(h('a', { class: 'panel-link back', href: '#prompts' }, icon('back'), 'All tracked questions'));
+  v.append(asyncBox(cached(`/api/prompts/${encodeURIComponent(id)}`), (data) => {
+    const own = String(data.domain || '').replace(/^www\./, '');
+    const isOwn = (d) => own && (d === own || d.endsWith('.' + own));
+    const latest = new Map();
+    for (const r of data.runs) if (!latest.has(r.engine) || (latest.get(r.engine).error && !r.error)) latest.set(r.engine, r);
+    const runBtn = h('button', { class: 'btn', type: 'button' }, icon('play'), 'Ask again now');
+    runBtn.addEventListener('click', () => busy(runBtn, 'Asking…', async () => {
+      const r = await api('/api/prompts/run', { method: 'POST', json: { site: state.siteId, prompt: id, force: true } });
+      if (r.error) throw new Error(r.error);
+      toast(`Collected ${r.ran} answer${r.ran === 1 ? '' : 's'}${r.failed ? `, ${r.failed} failed` : ''}`);
+      refreshView();
+    }));
+    const delBtn = h('button', { class: 'btn danger', type: 'button' }, icon('trash'), 'Stop tracking');
+    delBtn.addEventListener('click', () => {
+      if (!confirm('Stop tracking this question and delete its answers?')) return;
+      busy(delBtn, 'Deleting…', async () => {
+        await api(`/api/prompts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        toast('Question removed');
+        location.hash = 'prompts';
+        state.data = null;
+        await load();
+      });
+    });
+    const s = data.summary.totals;
+    const cards = [...latest.values()].map((r) => {
+      const name = ENGINE_NAMES[r.engine] || r.engine;
+      const head = h('div', { class: 'answer-head' }, h('h3', {}, name),
+        r.error ? pill('warning', 'alert', 'Failed') : r.cited ? pill('good', 'check', `Cites you, #${r.position}`) : r.mentioned ? pill('accent', null, 'Names you, no link') : pill('neutral', 'x', 'Does not cite you'),
+        h('span', { class: 'muted' }, timeAgo(r.ts)));
+      if (r.error) return h('section', { class: 'panel answer' }, head, h('p', { class: 'error' }, r.error));
+      const text = h('p', { class: 'answer-text clamp' }, r.answer || '(no text)');
+      const more = (r.answer || '').length > 700 ? h('button', { class: 'btn ghost small', type: 'button', onclick: (e) => { text.classList.toggle('clamp'); e.currentTarget.textContent = text.classList.contains('clamp') ? 'Show the whole answer' : 'Show less'; } }, 'Show the whole answer') : null;
+      return h('section', { class: 'panel answer' }, head, text, more,
+        r.sources.length ? h('ol', { class: 'sources' }, r.sources.slice(0, 15).map((src) =>
+          h('li', { class: isOwn(src.domain) ? 'own' : '' }, extLink(src.url, src.title || src.url), h('span', { class: 'mono muted' }, ` ${src.domain}`), isOwn(src.domain) ? pill('good', null, 'You') : null)))
+          : h('p', { class: 'muted' }, 'No sources returned.'));
+    });
+    return h('div', { class: 'stack' },
+      h('div', { class: 'panel' }, h('div', { class: 'panel-head' },
+        h('div', {}, h('p', { class: 'sub' }, 'Tracked question'), h('h2', { class: 'question-title' }, data.prompt.text)),
+        h('div', { class: 'row-flex' }, runBtn, delBtn)),
+        h('p', { class: 'muted' }, s.answers ? `Cited in ${fmt(s.cited)} of ${fmt(s.answers)} answers in this period (${PCT(s.share)}).` : 'No answers in this period yet.')),
+      cards.length ? h('div', { class: 'answers' }, cards) : h('div', { class: 'empty-block' }, h('h3', {}, 'Not asked yet'), h('p', {}, 'Use “Ask again now”, or wait for the daily run.')),
+      historyPanel(data.runs, isOwn));
+  }));
+}
+// The newest answers first; long histories open on request instead of filling the page.
+function historyPanel(runs, isOwn, shown = 20) {
+  const cols = [
+    { label: 'When', render: (r) => dateTime(r.ts), muted: true },
+    { label: 'Engine', render: (r) => ENGINE_NAMES[r.engine] || r.engine },
+    { label: 'Result', render: (r) => (r.error ? pill('warning', 'alert', 'Failed') : r.cited ? pill('good', 'check', `Cited #${r.position}`) : r.mentioned ? pill('accent', null, 'Named') : pill('neutral', 'x', 'Not cited')) },
+    { label: 'Sources', render: (r) => r.sources.length, num: true },
+    { label: 'Top other site', render: (r) => r.sources.find((x) => !isOwn(x.domain))?.domain || '–', muted: true },
+  ];
+  const wrap = h('div', {});
+  const draw = (n) => {
+    wrap.replaceChildren(table(cols, runs.slice(0, n)));
+    if (runs.length > n) {
+      wrap.append(h('div', { class: 'show-more' }, h('button', { class: 'btn', type: 'button', onclick: () => draw(runs.length) }, `Show all ${fmt(runs.length)} answers`)));
+    }
+  };
+  draw(shown);
+  return panel({ title: 'History', sub: 'Every answer in this period, newest first.' }, wrap);
+}
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', perplexity: 'Perplexity', claude: 'Claude', gemini: 'Gemini' };
+
+// ---------- Pages ----------
+
+const PAGE_TABS = [['coverage', 'Coverage'], ['zero-click', 'Zero-click'], ['freshness', 'Update speed'], ['errors', 'Errors'], ['reads', 'All AI reads']];
+const COVER = {
+  unread: { cls: 'critical', icon: 'x', label: 'Not read by AI' },
+  stale: { cls: 'warning', icon: 'alert', label: 'Changed since last index read' },
+  covered: { cls: 'good', icon: 'check', label: 'Read' },
+};
+
+function pages(v, d) {
+  const tab = PAGE_TABS.some(([id]) => id === state.arg) ? state.arg : 'coverage';
+  v.append(h('div', { class: 'row-flex' }, tabs(PAGE_TABS, tab, (id) => (location.hash = `pages/${id}`), 'Pages view')));
+  if (tab === 'reads') return pageReadsTab(v, d);
+  v.append(asyncBox(cached('/api/content'), (data) => {
+    if (tab === 'coverage') return coverageTab(data);
+    if (tab === 'zero-click') return zeroClickTab(data);
+    if (tab === 'freshness') return freshnessTab(data);
+    return errorsTab(data);
+  }));
+}
+
+function sitemapPanel(data) {
+  const sm = data.sitemap;
+  const input = h('input', { type: 'url', value: sm.url || '', placeholder: `Found automatically from robots.txt, e.g. https://${site()?.domain || 'example.com'}/sitemap-index.xml`, 'aria-label': 'Sitemap URL', style: { flex: '1 1 320px' } });
+  const btn = h('button', { class: 'btn primary', type: 'submit' }, icon('refresh'), sm.count ? 'Save and sync' : 'Sync sitemap');
+  return panel({ title: 'Sitemap', sub: sm.count ? `${fmt(sm.count)} pages, synced ${timeAgo(sm.synced)}. It syncs again every day.` : 'Coverage compares the pages in your sitemap with what AI bots read.' },
+    h('form', {
+      class: 'row-flex',
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(btn, 'Syncing…', async () => {
+          await api(`/api/sites/${state.siteId}/settings`, { method: 'PUT', json: { sitemap_url: input.value.trim() } });
+          const r = await api(`/api/sites/${state.siteId}/sitemap`, { method: 'POST' });
+          toast(`Found ${fmt(r.pages)} pages`);
+          refreshView();
+        });
+      },
+    }, input, btn),
+    sm.error ? h('p', { class: 'hint', style: { marginTop: '8px' } }, icon('alert'), ` ${sm.error}`) : null);
+}
+
+function coverageTab(data) {
+  const c = data.coverage;
+  if (!data.sitemap.count) {
+    return h('div', { class: 'stack' }, sitemapPanel(data),
+      c.outside.length ? panel({ title: 'Pages AI read', sub: 'Until a sitemap is synced, this is everything AI bots fetched.' }, outsideTable(c.outside)) : null);
+  }
+  const t = c.totals;
+  const filters = [['all', `All ${t.pages}`], ['unread', `Not read ${t.unread}`], ['stale', `Changed ${t.stale}`], ['covered', `Read ${t.pages - t.unread - t.stale}`]];
+  const rows = state.coverageFilter === 'all' ? c.pages : c.pages.filter((p) => p.status === state.coverageFilter);
+  return h('div', { class: 'stack' },
+    h('div', { class: 'figs' },
+      figure('Pages read by AI', PCT(t.pages ? Math.round((t.read / t.pages) * 1000) / 10 : 0), h('div', { class: 'delta' }, `${fmt(t.read)} of ${fmt(t.pages)} sitemap pages`)),
+      figure('Not read by any AI', t.unread, h('div', { class: 'delta' }, 'no AI bot fetched them in this period')),
+      figure('In an AI search index', t.searchIndexed, h('div', { class: 'delta' }, 'read by OAI-SearchBot, Claude-SearchBot, PerplexityBot…')),
+      figure('Changed, not re-indexed', t.stale, h('div', { class: 'delta' }, 'updated after the last search-index read'))),
+    h('div', { class: 'grid split' },
+      panel({ title: 'Sitemap pages', sub: 'Worst first. Times are the last read of each kind.', actions: tabs(filters, state.coverageFilter, (id) => { state.coverageFilter = id; render(); }, 'Filter') },
+        table(
+          [
+            { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+            { label: 'Status', render: (p) => pill(COVER[p.status].cls, COVER[p.status].icon, COVER[p.status].label) },
+            { label: 'Search index', render: (p) => (p.search ? when(p.search) : '–'), muted: true },
+            { label: 'Live fetch', render: (p) => (p.userFetch ? when(p.userFetch) : '–'), muted: true },
+            { label: 'Training', render: (p) => (p.training ? when(p.training) : '–'), muted: true },
+            { label: 'Read by', render: (p) => companyList(p.companies), muted: true },
+            { label: 'Changed', render: (p) => (p.lastmod ? dayOnly(p.lastmod) : '–'), muted: true },
+          ],
+          rows.slice(0, 400),
+          { empty: 'No pages in this group.' },
+        )),
+      h('div', { class: 'stack' },
+        panel({ title: 'Pages read per company', sub: 'Sitemap pages each AI company fetched.' },
+          c.companies.length ? hbars(c.companies.slice(0, 10).map((x) => ({ label: x.company, value: x.pages })), { color: '--s1', max: t.pages }) : h('p', { class: 'empty' }, 'No reads yet.')),
+        sitemapPanel(data))),
+    c.outside.length ? panel({ title: 'Read by AI but not in the sitemap', sub: 'Often old URLs, URL variants or pages missing from the sitemap. Add the ones you want indexed; redirect the old ones.' }, outsideTable(c.outside)) : null);
+}
+
+const outsideTable = (rows) => table(
+  [
+    { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+    { label: 'AI requests', key: 'reads', num: true },
+    { label: 'Read by', render: (p) => companyList(p.companies), muted: true },
+    { label: 'Last', render: (p) => when(p.last), muted: true },
+  ],
+  rows.slice(0, 100),
+);
+
+function zeroClickTab(data) {
+  const z = data.zeroClick;
+  const t = z.totals;
+  return h('div', { class: 'stack' },
+    note('', 'info', h('b', {}, 'Zero-click pages '), 'are read by assistants to answer people, but nobody clicks through. The assistant uses your content without sending you the visit. Pages with your own data, tools or calculators give people a reason to click.'),
+    h('div', { class: 'figs' },
+      figure('Pages read for questions', t.pages),
+      figure('Zero-click pages', t.zeroClick, h('div', { class: 'delta' }, 'read for 2+ questions, no clicks')),
+      figure('Clicks per 100 questions', t.clicksPer100 ?? '–', h('div', { class: 'delta' }, `${fmt(t.clicks)} clicks, ${fmt(t.questions)} questions`)),
+      figure('Questions on zero-click pages', PCT(t.zeroClickShare))),
+    h('div', { class: 'grid split' },
+      panel({ title: 'Pages assistants read for people', sub: 'Most questions first.' },
+        table(
+          [
+            { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+            { label: 'Questions', key: 'questions', num: true },
+            { label: 'Live fetches', key: 'fetches', num: true },
+            { label: 'Clicks', key: 'clicks', num: true },
+            { label: 'Clicks per question', render: (p) => (p.clickRate === null ? '–' : `${fmt(p.clickRate)}%`), num: true },
+            { label: '', render: (p) => (p.questions >= 2 && !p.clicks ? pill('warning', 'alert', 'Zero-click') : null) },
+          ],
+          z.pages,
+          { empty: 'No pages were read for questions in this period.' },
+        )),
+      panel({ title: 'By assistant' },
+        table(
+          [
+            { label: 'Assistant', render: (a) => h('span', { class: 'strong' }, a.assistant) },
+            { label: 'Questions', key: 'questions', num: true },
+            { label: 'Clicks', key: 'clicks', num: true },
+            { label: 'Per 100', render: (a) => (a.clicksPer100 === null ? '–' : fmt(a.clicksPer100)), num: true },
+          ],
+          z.assistants,
+          { empty: 'No assistant activity.' },
+        ))));
+}
+
+function freshnessTab(data) {
+  const f = data.freshness;
+  const t = f.totals;
+  if (!data.sitemap.count) return h('div', { class: 'stack' }, note('', 'info', 'Update speed needs your sitemap with last-modified dates.'), sitemapPanel(data));
+  if (!t.changed) {
+    return h('div', { class: 'stack' }, note('', 'info', h('b', {}, 'No page changed in this period. '), 'Update speed uses the last-modified dates in your sitemap. If your sitemap has none, add ', h('code', {}, '<lastmod>'), ' to it (Astro: set ', h('code', {}, 'lastmod'), ' in the sitemap integration).'), sitemapPanel(data));
+  }
+  return h('div', { class: 'stack' },
+    h('div', { class: 'figs' },
+      figure('Pages changed', t.changed, h('div', { class: 'delta' }, 'by the sitemap’s last-modified date')),
+      figure('Read again by AI', t.reread),
+      figure('Not read since the change', t.waiting),
+      figure('Typical time to first read', t.medianLag === null ? '–' : duration(t.medianLag), h('div', { class: 'delta' }, 'median, any AI bot'))),
+    h('div', { class: 'grid split' },
+      panel({ title: 'Changed pages', sub: 'Newest change first.' },
+        table(
+          [
+            { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+            { label: 'Changed', render: (p) => dayOnly(p.lastmod), muted: true },
+            { label: 'First AI read after', render: (p) => (p.lag === null ? pill('neutral', null, 'Waiting') : duration(p.lag)) },
+            { label: 'By', render: (p) => h('div', { class: 'chips' }, p.companies.slice(0, 5).map((c) => h('span', { class: 'chip', title: c.searchRead ? 'Search-index read' : 'Other read' }, `${c.company} ${duration(c.lag)}`))) },
+          ],
+          f.pages,
+        )),
+      panel({ title: 'By company', sub: 'Median time from a change to the next read.' },
+        table(
+          [
+            { label: 'Company', render: (c) => h('span', { class: 'strong' }, c.company) },
+            { label: 'Pages', key: 'pages', num: true },
+            { label: 'To search index', render: (c) => (c.medianSearch === null ? '–' : duration(c.medianSearch)), num: true },
+            { label: 'To any read', render: (c) => duration(c.medianAny), num: true },
+          ],
+          f.companies,
+          { empty: 'No AI bot has read a changed page yet.' },
+        ))));
+}
+
+function errorsTab(data) {
+  const e = data.errors;
+  const t = e.totals;
+  if (!t.requests && !t.blocked) {
+    return h('div', { class: 'empty-block panel' }, h('h3', {}, 'No errors served to AI bots'), h('p', {}, 'Every AI request in this period got a page, and none hit a robots.txt block.'));
+  }
+  const bots = (p) => p.bots.slice(0, 3).map((b) => `${b.name} ${fmt(b.n)}`).join(' · ') + (p.bots.length > 3 ? ` · +${p.bots.length - 3}` : '');
+  return h('div', { class: 'stack' },
+    h('div', { class: 'figs' },
+      figure('Failed AI requests', t.requests, h('div', { class: 'delta' }, `on ${fmt(t.pages)} page${t.pages === 1 ? '' : 's'}`)),
+      figure('Not found (404)', t.notFound),
+      figure('Server errors (5xx)', t.serverErrors),
+      figure('Fetched despite robots.txt', t.blocked, h('div', { class: 'delta' }, `on ${fmt(t.blockedPages)} page${t.blockedPages === 1 ? '' : 's'}`))),
+    panel({ title: 'Pages to fix', sub: 'Pages that answered AI bots with an error. Most failed requests first.' },
+      table(
+        [
+          { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+          { label: 'Status', render: (p) => h('div', { class: 'chips' }, p.statuses.map((s) => h('span', { class: 'chip' }, String(s)))) },
+          { label: 'Requests', key: 'n', num: true },
+          { label: 'Bots', render: bots, muted: true },
+          { label: 'What to do', render: (p) => h('span', { class: 'fix' }, p.fix) },
+          { label: 'Last', render: (p) => when(p.last), muted: true },
+        ],
+        e.pages,
+        { empty: 'No page answered an AI bot with an error in this period.' },
+      )),
+    e.blocked.length
+      ? panel({ title: 'Fetched although robots.txt disallows it', sub: 'Not a broken page: these bots ignore your robots.txt. Block them at the firewall, or allow the page if you want it read.' },
+        table(
+          [
+            { label: 'Page', render: (p) => h('span', { class: 'mono' }, p.page) },
+            { label: 'Requests', key: 'n', num: true },
+            { label: 'Bots', render: bots, muted: true },
+            { label: 'Last', render: (p) => when(p.last), muted: true },
+          ],
+          e.blocked,
+        ))
+      : null);
+}
+
+function pageReadsTab(v, d) {
+  v.append(panel({ title: 'Pages AI reads', sub: 'Purpose mix per page; hover a bar for the split.' },
+    table(
+      [
+        { label: 'Page', render: (r) => h('span', { class: 'mono' }, r.page) },
+        { label: 'AI requests', key: 'n', num: true },
+        { label: 'Purpose mix', render: (r) => thinBar(SERIES.filter((s) => s.key !== 'undeclared').map((s) => ({ label: s.label, color: s.color, value: r[s.key.replace('-', '_')] || 0 }))) },
+        { label: 'Markdown', key: 'markdown', num: true },
+        { label: 'Errors to AI', key: 'errors', num: true },
+        { label: 'AI referral visits', key: 'referrals', num: true },
+      ],
+      d.pages,
+      { empty: 'No AI requests in this period.' },
+    )));
+}
+
+// ---------- Search Console ----------
+
+function search(v) {
+  v.append(asyncBox(cached('/api/gsc'), (data) => {
+    if (!data.configured) return gscSetup();
+    if (!data.property || data.error) {
+      return h('div', { class: 'stack' },
+        data.error ? note('warn', 'alert', h('b', {}, 'Search Console did not answer. '), data.error) : null,
+        gscProperty(data));
+    }
+    const t = data.totals;
+    const qs = state.queryFilter === 'questions' ? data.queries.filter((q) => q.question) : data.queries;
+    return h('div', { class: 'stack' },
+      h('div', { class: 'figs' },
+        figure('Google clicks', t.clicks),
+        figure('Impressions', t.impressions),
+        figure('Click-through rate', `${fmt(t.ctr)}%`),
+        figure('Average position', t.position ?? '–', h('div', { class: 'delta' }, `${data.window.startDate} to ${data.window.endDate}`))),
+      h('div', { class: 'grid two' },
+        panel({ title: 'Queries', sub: `${fmt(t.queries)} queries, ${fmt(t.questionQueries)} phrased as questions. Questions are what AI assistants answer, so they are the ones to win.`, actions: tabs([['all', 'All'], ['questions', 'Questions']], state.queryFilter, (id) => { state.queryFilter = id; render(); }, 'Filter') },
+          table(
+            [
+              { label: 'Query', render: (q) => h('span', {}, h('span', { class: 'strong' }, q.query), q.question ? h('span', { class: 'chip', style: { marginLeft: '6px' } }, 'question') : null) },
+              { label: 'Clicks', key: 'clicks', num: true },
+              { label: 'Impr.', key: 'impressions', num: true },
+              { label: 'CTR', render: (q) => `${fmt(q.ctr)}%`, num: true },
+              { label: 'Pos.', render: (q) => fmt(q.position), num: true },
+            ],
+            qs.slice(0, 100),
+            { empty: 'No queries in this period.' },
+          )),
+        panel({ title: 'Pages: Google and AI side by side', sub: 'Google search numbers next to what AI assistants did with the same page.' },
+          table(
+            [
+              { label: 'Page', render: (p) => h('div', {}, h('span', { class: 'mono strong' }, p.page), p.topQueries.length ? h('span', { class: 'sub-line' }, p.topQueries.join(' · ')) : null) },
+              { label: 'Google clicks', key: 'clicks', num: true },
+              { label: 'AI questions', key: 'aiQuestions', num: true },
+              { label: 'AI clicks', key: 'aiClicks', num: true },
+              { label: 'AI index read', render: (p) => (p.lastAiSearchRead ? when(p.lastAiSearchRead) : '–'), muted: true },
+            ],
+            data.pages.slice(0, 100),
+            { empty: 'No pages in this period.' },
+          ))),
+      gscProperty(data, true));
+  }));
+}
+
+function gscSetup() {
+  return panel({ title: 'Connect Google Search Console', sub: 'See the exact queries people typed on Google, next to what AI assistants read. This uses a Google service account, so it works on Vercel without a sign-in.' },
+    h('ol', { class: 'steps' },
+      setupStep(1, 'In ', extLink('https://console.cloud.google.com/', 'Google Cloud Console'), ', create a project (or pick one) and enable the ', h('b', {}, 'Google Search Console API'), '.'),
+      setupStep(2, 'Under IAM → Service accounts, create a service account, then add a key of type ', h('b', {}, 'JSON'), ' and download it.'),
+      setupStep(3, 'In ', extLink('https://search.google.com/search-console', 'Search Console'), ', open your property → Settings → Users and permissions → Add user. Paste the service account’s email (it ends in ', h('code', {}, 'iam.gserviceaccount.com'), ') with ', h('b', {}, 'Restricted'), ' access.'),
+      setupStep(4, 'In your Vercel project, add the environment variable ', h('code', {}, 'GSC_SERVICE_ACCOUNT'), ' with the whole JSON file as its value, then redeploy.'),
+      setupStep(5, 'Come back here and pick the property.')));
+}
+
+function gscProperty(data, compact) {
+  const sel = h('select', { 'aria-label': 'Search Console property' }, h('option', { value: '' }, 'Loading properties…'));
+  const manual = h('input', { type: 'text', value: data.property || '', placeholder: `sc-domain:${site()?.domain || 'example.com'}`, 'aria-label': 'Property' });
+  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Use this property');
+  api('/api/gsc/properties').then((list) => {
+    sel.replaceChildren(h('option', { value: '' }, list.length ? 'Choose a property' : 'No properties shared with the service account'),
+      ...list.map((p) => h('option', { value: p.property, selected: p.property === data.property }, p.property)));
+    sel.addEventListener('change', () => (manual.value = sel.value));
+  }).catch((e) => sel.replaceChildren(h('option', { value: '' }, e.message)));
+  return panel({ title: compact ? 'Property' : 'Choose your Search Console property', sub: `Signed in as ${data.email}. If your property is missing, add this email as a user on it in Search Console.` },
+    h('form', {
+      class: 'row-flex',
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(save, 'Saving…', async () => {
+          await api(`/api/sites/${state.siteId}/settings`, { method: 'PUT', json: { gsc_property: manual.value.trim() } });
+          toast('Saved');
+          refreshView();
+        });
+      },
+    }, sel, manual, save));
+}
+
+// ---------- AI visitor quality (shown on AI referrals) ----------
+
+function qualityPanel() {
+  return panel({ title: 'Quality of AI visitors', sub: 'Browser sessions from the detection script, by where they came from. Bounce: one page and under 10 seconds.' },
+    asyncBox(cached('/api/quality'), (q) => [
+      table(
+        [
+          { label: 'Source', render: (g) => h('span', { class: 'strong' }, g.group) },
+          { label: 'Sessions', key: 'sessions', num: true },
+          { label: 'Pages per visit', render: (g) => fmt(g.pagesPerSession), num: true },
+          { label: 'Median time', render: (g) => duration(g.medianDuration), num: true },
+          { label: 'Bounce', render: (g) => `${fmt(g.bounceRate)}%`, num: true },
+          { label: 'Agent-like', render: (g) => `${fmt(g.agentShare)}%`, num: true },
+        ],
+        q.groups,
+        { empty: 'No browser sessions yet. They come from the detection script on your pages.' },
+      ),
+      q.sources.length ? h('details', { class: 'details' }, h('summary', {}, 'By source'),
+        table(
+          [
+            { label: 'Source', render: (g) => h('span', {}, g.source, h('span', { class: 'sub-line' }, g.group)) },
+            { label: 'Sessions', key: 'sessions', num: true },
+            { label: 'Pages per visit', render: (g) => fmt(g.pagesPerSession), num: true },
+            { label: 'Median time', render: (g) => duration(g.medianDuration), num: true },
+            { label: 'Bounce', render: (g) => `${fmt(g.bounceRate)}%`, num: true },
+          ],
+          q.sources,
+        )) : null,
+    ]));
+}
+
+// ---------- Alerts ----------
+
+const SEV = {
+  critical: { cls: 'critical', icon: 'x', label: 'Critical' },
+  warning: { cls: 'warning', icon: 'alert', label: 'Warning' },
+  good: { cls: 'good', icon: 'up', label: 'Good news' },
+  info: { cls: 'accent', icon: 'info', label: 'New' },
+};
+
+function alerts(v) {
+  v.append(asyncBox(api(`/api/alerts?site=${state.siteId}`), (data) => {
+    if (state.data?.alerts?.unseen) {
+      api(`/api/alerts/seen?site=${state.siteId}`, { method: 'POST' }).then(() => {
+        if (state.data) state.data.alerts.unseen = 0;
+        renderShell();
+      }).catch(() => {});
+    }
+    const check = h('button', { class: 'btn', type: 'button' }, icon('refresh'), 'Check now');
+    check.addEventListener('click', () => busy(check, 'Checking…', async () => {
+      const r = await api(`/api/alerts/check?site=${state.siteId}`, { method: 'POST' });
+      toast(r.added ? `${r.added} new alert${r.added === 1 ? '' : 's'}` : 'Nothing new');
+      render();
+    }));
+    const list = data.alerts.length
+      ? h('div', { class: 'alert-list' }, data.alerts.map((a) => {
+          const sv = SEV[a.severity] || SEV.info;
+          return h('div', { class: `alert-row${a.seen ? '' : ' unseen'}` },
+            h('div', {}, pill(sv.cls, sv.icon, sv.label)),
+            h('div', { class: 'body' }, h('div', { class: 'strong' }, a.title), a.detail ? h('div', { class: 'muted' }, a.detail) : null),
+            h('div', { class: 'right' }, h('span', { class: 'muted nowrap' }, dateTime(a.ts)), a.link ? h('a', { class: 'panel-link', href: a.link }, 'Open', icon('right')) : null));
+        }))
+      : h('div', { class: 'empty-block' }, h('h3', {}, 'No alerts yet'), h('p', {}, 'The daily check looks for new AI bots, impostor spikes, drops in live fetches and clicks, errors served to bots, and citations won or lost.'));
+    return h('div', { class: 'stack' },
+      panel({ title: 'Recent alerts', sub: 'Checked once a day. Each change is reported once.', actions: check }, list),
+      deliveryPanel(data.settings));
+  }));
+}
+
+function deliveryPanel(st) {
+  const hook = h('input', { type: 'url', value: st.webhook_url || '', placeholder: 'https://hooks.slack.com/services/… or a Discord webhook URL', 'aria-label': 'Webhook URL', style: { flex: '1 1 340px' } });
+  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+  const test = h('button', { class: 'btn', type: 'button', disabled: !st.webhook_url }, 'Send a test');
+  test.addEventListener('click', () => busy(test, 'Sending…', async () => {
+    await api(`/api/sites/${state.siteId}/webhook`, { method: 'POST' });
+    toast('Test message sent');
+  }));
+  const digest = st.digest || 'weekly';
+  const preview = h('pre', { class: 'code wrap', hidden: true });
+  const previewBtn = h('button', { class: 'btn', type: 'button' }, 'Preview this week’s summary');
+  previewBtn.addEventListener('click', () => busy(previewBtn, 'Loading…', async () => {
+    preview.textContent = (await api(`/api/digest/preview?site=${state.siteId}`)).text;
+    preview.hidden = false;
+  }));
+  const sendNow = h('button', { class: 'btn', type: 'button', disabled: !st.webhook_url }, 'Send it now');
+  sendNow.addEventListener('click', () => busy(sendNow, 'Sending…', async () => {
+    await api(`/api/digest/send?site=${state.siteId}`, { method: 'POST' });
+    toast('Summary sent');
+  }));
+  return panel({ title: 'Where alerts go', sub: 'New alerts and the weekly summary are posted to a Slack or Discord webhook. Without one, they only show here.' },
+    h('form', {
+      class: 'row-flex',
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(save, 'Saving…', async () => {
+          await api(`/api/sites/${state.siteId}/settings`, { method: 'PUT', json: { webhook_url: hook.value.trim() } });
+          toast('Saved');
+          render();
+        });
+      },
+    }, hook, save, test),
+    h('div', { class: 'row-flex', style: { marginTop: '16px' } },
+      h('span', { class: 'strong' }, 'Weekly summary'),
+      tabs([['weekly', 'Mondays'], ['off', 'Off']], digest, async (id) => {
+        await api(`/api/sites/${state.siteId}/settings`, { method: 'PUT', json: { digest: id } });
+        toast(id === 'off' ? 'Weekly summary off' : 'Weekly summary on Mondays');
+        render();
+      }, 'Weekly summary'),
+      previewBtn, sendNow,
+      st.last_digest ? h('span', { class: 'muted' }, `Last sent ${timeAgo(st.last_digest)}`) : null),
+    preview);
+}
+
+// ---------- Client reports ----------
+
+function reports(v) {
+  const s = site();
+  const label = h('input', { type: 'text', placeholder: 'Client or report name', 'aria-label': 'Report name' });
+  const days = h('select', { 'aria-label': 'Period' }, [[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, t]) => h('option', { value: n, selected: n === 30 }, t)));
+  const create = h('button', { class: 'btn primary', type: 'submit' }, icon('plus'), 'Create link');
+  v.append(note('', 'info', h('b', {}, 'Report links are read-only. '), 'Anyone with a link sees the summary report for this site only, never the dashboard, other sites or the site key. Delete a link to turn it off.'));
+  v.append(panel({ title: `Report links for ${s?.domain || s?.name || 'this site'}`, actions: h('a', { class: 'btn', href: `/report.html?site=${state.siteId}&days=${state.days}`, target: '_blank', rel: 'noopener' }, icon('external'), 'Preview report') },
+    asyncBox(api(`/api/shares?site=${state.siteId}`), (list) => table(
+      [
+        { label: 'Name', render: (x) => h('span', { class: 'strong' }, x.label || 'Untitled') },
+        { label: 'Period', render: (x) => `Last ${x.days} days`, muted: true },
+        { label: 'Created', render: (x) => timeAgo(x.created), muted: true },
+        { label: 'Link', render: (x) => h('div', { class: 'row-flex', style: { flexWrap: 'nowrap' } },
+          h('button', { class: 'btn small', type: 'button', onclick: () => copy(x.url) }, icon('copy'), 'Copy'),
+          h('a', { class: 'btn small', href: x.url, target: '_blank', rel: 'noopener' }, icon('external'), 'Open')) },
+        { label: '', render: (x) => h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+          if (!confirm('Delete this link? Anyone using it loses access.')) return;
+          await api(`/api/shares/${x.token}`, { method: 'DELETE' });
+          toast('Link deleted');
+          render();
+        } }, 'Delete') },
+      ],
+      list,
+      { empty: 'No links yet. Create one below and send it to your client.' },
+    )),
+    h('form', {
+      class: 'row-flex',
+      style: { marginTop: '14px' },
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(create, 'Creating…', async () => {
+          const sh = await api('/api/shares', { method: 'POST', json: { site: state.siteId, label: label.value.trim(), days: Number(days.value) } });
+          await copy(sh.url);
+          render();
+        });
+      },
+    }, label, days, create)));
+  v.append(panel({ title: 'Weekly summary', sub: 'A short text summary posted every Monday to the webhook set on the Alerts page, with a link to the newest report.' },
+    h('a', { class: 'btn', href: '#alerts' }, 'Set up delivery', icon('right'))));
+}
+
+// A short "OpenAI, Anthropic, Google +9" list; the full list is in the tooltip.
+function companyList(list, max = 3) {
+  if (!list || !list.length) return '–';
+  if (list.length <= max) return list.join(', ');
+  return h('span', { title: list.join(', ') }, `${list.slice(0, max).join(', ')} +${list.length - max}`);
+}
+
 // ---------- boot ----------
 
 async function init() {
@@ -1330,5 +2108,7 @@ init();
 // Keep the view fresh while open. Every 5 minutes: each refresh is a set of aggregate queries,
 // which a hosted database such as Turso bills by rows read.
 setInterval(() => {
-  if (document.visibilityState === 'visible' && state.siteId && !['robots', 'setup'].includes(state.view)) load().catch(() => {});
+  // Views with forms are left alone, so a refresh never wipes what someone is typing.
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+  if (document.visibilityState === 'visible' && state.siteId && !typing && !['robots', 'setup', 'prompts', 'alerts', 'reports'].includes(state.view)) load().catch(() => {});
 }, 300000);

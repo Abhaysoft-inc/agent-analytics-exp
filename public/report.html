@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>AI visibility report</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%232445c9' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%236b3fa0'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/report.css">
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get('theme');
+      if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <main id="report" class="report" aria-busy="true">
+    <div class="skeleton" style="height: 120px"></div>
+    <div class="skeleton" style="height: 320px; margin-top: 18px"></div>
+  </main>
+  <script type="module" src="/static/report.js"></script>
+</body>
+</html>

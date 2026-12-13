@@ -1,0 +1,36 @@
+/* Client report: one printable page that reads like a document, on the dashboard's tokens. */
+
+.report { max-width: 980px; margin: 0 auto; padding: 36px 28px 64px; display: grid; gap: 22px; }
+.report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--rule); }
+.report-head .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; color: var(--ink-2); margin-bottom: 14px; }
+.report-head .brand-mark { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--accent); position: relative; }
+.report-head .brand-mark::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: var(--stamp); }
+.report-head h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.report-head .meta { color: var(--ink-2); margin-top: 6px; font-size: 14px; }
+.report-head .actions { display: flex; gap: 8px; }
+.report h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.report .lede { color: var(--ink-2); font-size: 13.5px; margin: 2px 0 12px; max-width: 70ch; }
+.report section { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 20px 22px; }
+.report .figs .fig .value { font-size: 30px; }
+.report .yes { color: var(--good); font-weight: 700; }
+.report .no { color: var(--ink-3); }
+.report .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--s2); vertical-align: middle; margin-right: 8px; }
+.report .foot { color: var(--ink-3); font-size: 12px; line-height: 1.6; }
+.report .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.report .center { min-height: 70vh; display: grid; place-items: center; text-align: center; }
+
+@media (max-width: 760px) {
+  .report { padding: 20px 14px 48px; }
+  .report .two { grid-template-columns: minmax(0, 1fr); }
+  .report-head h1 { font-size: 24px; }
+}
+
+@media print {
+  :root { --ground: #fff; }
+  body { background: #fff; }
+  .report { padding: 0; max-width: none; gap: 14px; }
+  .report-head .actions, .note.demo { display: none; }
+  .report section { break-inside: avoid; border-color: #d5d9e0; }
+  .report .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .table-wrap { overflow: visible; max-height: none !important; }
+}

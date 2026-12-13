@@ -130,7 +130,7 @@ async function main() {
         rows.push(base({
           ts, path, ua, ip: prefix + (1 + Math.floor(rnd() * 250)), kind: 'ai', bot_id: id, bot_name: bot.name, company: bot.company,
           purpose: bot.purpose, verification, method_used: method === 'none' ? '' : method,
-          status: rnd() < 0.03 ? 404 : 200,
+          status: rnd() < 0.0005 ? 500 : 200,
           accept_md: (bot.purpose === 'user-fetch' || bot.purpose === 'search') && rnd() < 0.25 ? 1 : 0,
           robots_allowed: policyOn && bot.robotsToken ? (isAllowed(robots, bot.robotsToken, path.split('?')[0]) ? 1 : 0) : null,
           method: bot.purpose === 'agent' && path === '/checkout' && rnd() < 0.4 ? 'POST' : 'GET',
@@ -163,6 +163,16 @@ async function main() {
           }));
         }
       }
+    }
+
+    // An old product URL still in AI indexes: it now returns 404.
+    for (let i = 0, n = poisson(1.2); i < n; i++) {
+      const [id, , , ua, prefix] = pick(BOT_TRAFFIC.filter((r) => ['oai-searchbot', 'perplexitybot', 'claude-searchbot', 'chatgpt-user'].includes(r[0])));
+      const bot = BOTS_BY_ID.get(id);
+      rows.push(base({
+        ts: at(dayStart), path: pick(['/products/trail-runner-1', '/blog/2023-shoe-guide']), ua, ip: prefix + (1 + Math.floor(rnd() * 250)), kind: 'ai', bot_id: id,
+        bot_name: bot.name, company: bot.company, purpose: bot.purpose, verification: 'verified', method_used: 'ip', status: 404, robots_allowed: policyOn && bot.robotsToken ? 1 : null,
+      }));
     }
 
     // ChatGPT agent: signed with Web Bot Auth, browser UA, no token
@@ -257,8 +267,25 @@ async function main() {
         ];
       }
       const { score, label, reasons } = scoreSession({ sig, env });
+      // Where the visit came from: AI assistants send fewer but more engaged visitors in this sample.
+      let referrer = '';
+      let referral = '';
+      let pagesSeen = 1 + Math.floor(rnd() * 6);
+      if (kind === 'human') {
+        const r = rnd();
+        if (r < 0.09) {
+          referral = pick(['chatgpt', 'chatgpt', 'perplexity', 'claude', 'gemini']);
+          pagesSeen = 2 + Math.floor(rnd() * 6);
+          dur = Math.round(dur * 1.4);
+        } else if (r < 0.45) {
+          referrer = pick(['https://www.google.com/', 'https://www.google.com/', 'https://www.bing.com/', 'https://duckduckgo.com/']);
+        } else if (r < 0.6) {
+          referrer = pick(['https://www.instagram.com/', 'https://www.reddit.com/', 'https://news.ycombinator.com/']);
+          pagesSeen = 1 + Math.floor(rnd() * 3);
+        }
+      }
       await db.upsertSession(site.id, {
-        sid, started: t0, now: t0 + dur, ua, ip: '', landing, referrer: '', referral: kind === 'human' && rnd() < 0.05 ? 'chatgpt' : '', pages: 1 + Math.floor(rnd() * 6), duration: dur,
+        sid, started: t0, now: t0 + dur, ua, ip: '', landing, referrer, referral, pages: pagesSeen, duration: dur,
         score, label, reasons, signals: { sig, env }, actions,
       });
       sessions++;
@@ -268,8 +295,80 @@ async function main() {
     for (let i = 0, n = poisson(0.5 + 4 * progress); i < n; i++) await make('agent');
   }
 
+  await seedAeo(db, site, now);
+
   console.log(`Demo site "${site.name}" created with ${rows.length.toLocaleString()} requests and ${sessions.toLocaleString()} browser sessions over ${DAYS} days.`);
   await db.close();
+}
+
+
+// ---------- AEO sample data: sitemap, tracked questions with answers, alerts ----------
+
+const RIVALS = ['runnersguide.example', 'trailhub.example', 'gearlab.example', 'forum.runtalk.example', 'bigbox-sports.example', 'shoe-reviews.example'];
+const TRACKED = [
+  ['best trail running shoes for beginners', ['/products/trail-runner-2', '/blog/trail-vs-road'], 0.55],
+  ['how to choose running shoes', ['/blog/how-to-choose-running-shoes'], 0.7],
+  ['are carbon plate shoes worth it', ['/blog/carbon-plates-explained', '/products/carbon-plate-pro'], 0.35],
+  ['16 week marathon training plan', ['/blog/marathon-training-plan'], 0.2],
+  ['best running socks to prevent blisters', ['/blog/best-running-socks', '/products/merino-socks'], 0.45],
+  ['waterproof running jacket that is breathable', ['/products/storm-shell-jacket'], 0.15],
+  ['how to avoid shin splints when running', ['/blog/injury-prevention'], 0.1],
+  ['running shoe return policy free returns', ['/docs/returns'], 0.6],
+];
+const ENGINE_SKEW = { chatgpt: 1, perplexity: 1.25, claude: 0.85, gemini: 0.6 };
+
+async function seedAeo(db, site, now) {
+  const DOMAIN = 'https://demo-shop.example';
+  // Sitemap: every content page plus a few that no AI has read, with recent edit dates.
+  const unread = ['/blog/half-marathon-pacing', '/blog/strength-training-for-runners', '/products/heat-gear-cap', '/docs/size-guide', '/careers'];
+  const pages = [...new Set([...PAGES.content, ...unread])].map((page) => ({
+    page,
+    url: DOMAIN + page,
+    lastmod: page === '/' ? now - 2 * DAY : now - Math.floor(rnd() * 75) * DAY - Math.floor(rnd() * DAY),
+  }));
+  await db.replaceSitemap(site.id, pages, now);
+  await db.saveSettings(site.id, {
+    sitemap_url: DOMAIN + '/sitemap.xml', sitemap_synced: now, sitemap_count: pages.length,
+    brand: 'Demo shop', country: 'US', engines: JSON.stringify(['chatgpt', 'perplexity', 'claude', 'gemini']),
+  });
+
+  // Tracked questions, asked daily for 30 days. Citation odds drift up over the month.
+  const prompts = await db.addPrompts(site.id, TRACKED.map((t) => t[0]));
+  const rows = [];
+  for (let d = 29; d >= 0; d--) {
+    for (const [i, p] of prompts.entries()) {
+      const [, ownPages, odds] = TRACKED[i];
+      for (const [engine, skew] of Object.entries(ENGINE_SKEW)) {
+        const ts = now - d * DAY - 3 * 3600000 + Math.floor(rnd() * 3600000);
+        if (rnd() < 0.015) {
+          rows.push({ promptId: p.id, engine, ts, error: engine === 'gemini' ? 'HTTP 429: quota exceeded' : 'HTTP 500: upstream timeout' });
+          continue;
+        }
+        const cited = rnd() < Math.min(0.95, odds * skew * (0.8 + 0.4 * ((29 - d) / 29)));
+        const rivals = [...RIVALS].sort(() => rnd() - 0.5).slice(0, 3 + Math.floor(rnd() * 3));
+        const sources = rivals.map((r) => ({ url: `https://${r}/${p.text.split(' ').slice(0, 3).join('-')}`, title: `${p.text} | ${r.split('.')[0]}`, domain: r }));
+        let position = null;
+        if (cited) {
+          position = 1 + Math.floor(rnd() * Math.min(4, sources.length));
+          sources.splice(position - 1, 0, { url: DOMAIN + pick(ownPages), title: `${p.text} | Demo shop`, domain: 'demo-shop.example' });
+        }
+        const mentioned = cited || rnd() < 0.08;
+        const answer = `Here is a short answer to “${p.text}”.\n\n` +
+          `Most guides agree on a few points: comfort and fit come first, then the terrain you run on and how far you go each week. ` +
+          (mentioned ? 'Demo shop has a clear guide on this and stocks several options. ' : '') +
+          `Sites like ${rivals[0]} and ${rivals[1]} compare popular models side by side.\n\nSources are listed below.`;
+        rows.push({ promptId: p.id, engine, ts, cited, position, mentioned, sources, answer });
+      }
+    }
+  }
+  for (const r of rows) await db.insertPromptRun(site.id, r);
+
+  await db.addAlerts(site.id, [
+    { ts: now - 2 * 3600000, dedupe: 'demo:won', kind: 'citation-won', severity: 'good', title: 'Now cited by Perplexity: “are carbon plate shoes worth it”', detail: 'The latest answer cites your site; the one before did not.', link: `#prompts/${prompts[2].id}` },
+    { ts: now - 26 * 3600000, dedupe: 'demo:errors', kind: 'ai-errors', severity: 'warning', title: '14 errors served to AI bots in 24 hours', detail: 'On 2 pages, for example /products/trail-runner-1, /blog/2023-shoe-guide.', link: '#pages/errors' },
+    { ts: now - 3 * DAY, dedupe: 'demo:newbot', kind: 'new-bot', severity: 'info', title: 'New AI visitor: Claude-Agent', detail: 'Anthropic made its first 3 requests in 30 days.', link: '#journeys/claude-agent' },
+    { ts: now - 6 * DAY, dedupe: 'demo:impostors', kind: 'impostors', severity: 'critical', title: 'Impostor spike: 41 fake or hidden bot requests in 24 hours', detail: 'Usually about 9 a day.', link: '#impostors' },
+  ]);
 }
 
 await main();
